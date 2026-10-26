@@ -154,9 +154,9 @@ function makeCtx(data: HealthData, range: DateRange): Ctx {
   const weeks = Math.max(1, range.days / 7);
   let strengthPerWeek: number | null = null;
   if (data.workouts.length) {
-    const days = new Set(data.workoutsBetween(range.from, range.to).filter((w) => STRENGTH.has(w.activity_type)).map((w) => w.date));
-    for (const s of data.setsBetween(range.from, range.to)) days.add(s.date);
-    strengthPerWeek = days.size / weeks;
+    const strengthDays = new Set(data.workoutsBetween(range.from, range.to).filter((w) => STRENGTH.has(w.activity_type)).map((w) => w.date));
+    for (const s of data.setsBetween(range.from, range.to)) strengthDays.add(s.date);
+    strengthPerWeek = strengthDays.size / weeks;
   }
   const food = summarizeNutrition(data, range.from, range.to);
   const burned = mean(loggedDates(data, range.from, range.to).map((d) => data.value('energy_out', d)).filter((x): x is number => x !== null));
