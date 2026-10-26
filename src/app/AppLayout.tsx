@@ -1,5 +1,6 @@
 import {
   Dumbbell,
+  FlaskConical,
   Footprints,
   Gauge,
   HardDrive,
@@ -36,6 +37,7 @@ export const NAV = [
   { to: '/nutrition', label: 'Питание', icon: Utensils },
   { to: '/training', label: 'Тренировки', icon: Dumbbell },
   { to: '/norms', label: 'Нормы', icon: Gauge },
+  { to: '/experiments', label: 'Эксперименты', icon: FlaskConical },
   { to: '/insights', label: 'Инсайты', icon: Sparkles },
   { to: '/journal', label: 'Дневник', icon: NotebookPen },
   { to: '/sources', label: 'Источники', icon: Plug },

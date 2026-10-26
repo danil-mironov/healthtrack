@@ -9,7 +9,9 @@ import { discoverCorrelations } from '../analytics/correlations.ts';
 import { baseline, readiness, vo2maxLevel } from '../analytics/heart.ts';
 import { evaluateNorms, isDeviation, type NormGroup } from '../analytics/norms.ts';
 import { lastDays } from '../analytics/period.ts';
+import { analyzeExperiment, summarize } from '../analytics/experiments.ts';
 import { latestAssessment } from '../analytics/signals.ts';
+import type { Experiment } from '../data/types.ts';
 import { tagImpacts } from '../analytics/journal.ts';
 import { LEG_GROUPS, MAJOR_GROUPS, MUSCLE_LABELS, movementOf } from '../analytics/muscles.ts';
 import { NUTRIENT_TARGETS, adaptiveTdee, calorieFloor, caloriesForRate, isTdeeSuspicious, summarizeNutrition } from '../analytics/nutrition.ts';
@@ -52,6 +54,7 @@ interface Ctx {
   data: HealthData;
   /** Reference day: today, or the last day with data if the sync is behind. */
   ref: string;
+  experiments: Experiment[];
 }
 
 function ins(i: Omit<Insight, 'priority'> & { priority?: number }): Insight {
@@ -934,6 +937,42 @@ const normsRule: Rule = (c) =>
       }),
     );
 
+// ---------------------------------------------------------------------------
+// Self-experiments
+// ---------------------------------------------------------------------------
+
+const experimentsRule: Rule = (c) =>
+  c.experiments.flatMap((e) => {
+    const a = analyzeExperiment(c.data, e, c.ref);
+    if (a.state === 'done' && dayNum(c.ref) - dayNum(a.rule.to) <= 7) {
+      return [
+        ins({
+          id: `experiment-${e.id}`,
+          category: 'patterns',
+          severity: a.results.some((r) => r.verdict === 'better') ? 'good' : 'info',
+          title: `Эксперимент «${e.title}» завершён`,
+          text: summarize(a),
+          link: '/experiments',
+          priority: 8,
+        }),
+      ];
+    }
+    if (a.state === 'running') {
+      return [
+        ins({
+          id: `experiment-${e.id}`,
+          category: 'patterns',
+          severity: 'info',
+          title: `Эксперимент «${e.title}»: день ${a.day} из ${a.length}`,
+          text: 'Отмечайте дни, когда правило нарушено, — они не попадут в сравнение.',
+          link: '/experiments',
+          priority: -10,
+        }),
+      ];
+    }
+    return [];
+  });
+
 const RULES: Rule[] = [
   freshness,
   readinessRule,
@@ -958,14 +997,15 @@ const RULES: Rule[] = [
   plateauRule,
   loadRule,
   normsRule,
+  experimentsRule,
   correlationRule,
   tagRule,
 ];
 
-export function generateInsights(data: HealthData): Insight[] {
+export function generateInsights(data: HealthData, experiments: Experiment[] = []): Insight[] {
   if (data.isEmpty) return [];
   const ref = data.lastDate && data.lastDate < data.today ? data.lastDate : data.today;
-  const ctx: Ctx = { data, ref };
+  const ctx: Ctx = { data, ref, experiments };
   const out: Insight[] = [];
   for (const rule of RULES) {
     try {

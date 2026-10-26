@@ -7,6 +7,8 @@ import type {
   ApiToken,
   DailyTuple,
   DataStore,
+  Experiment,
+  ExperimentDraft,
   ImportRun,
   JournalEntry,
   Profile,
@@ -123,6 +125,27 @@ export class SupabaseStore implements DataStore {
   async saveJournal(entry: JournalEntry): Promise<void> {
     const { error } = await this.db.from('journal_entries').upsert({ ...entry, user_id: this.userId }, { onConflict: 'user_id,date' });
     fail(error, 'journal');
+  }
+
+  async listExperiments(): Promise<Experiment[]> {
+    const { data, error } = await this.db.from('experiments').select('*').order('start_date', { ascending: false });
+    fail(error, 'experiments');
+    return (data ?? []) as Experiment[];
+  }
+
+  async saveExperiment(experiment: ExperimentDraft): Promise<Experiment> {
+    const { data, error } = await this.db
+      .from('experiments')
+      .upsert({ ...experiment, user_id: this.userId })
+      .select()
+      .single();
+    fail(error, 'experiments');
+    return data as Experiment;
+  }
+
+  async deleteExperiment(id: string): Promise<void> {
+    const { error } = await this.db.from('experiments').delete().eq('id', id);
+    fail(error, 'experiments');
   }
 
   async listImports(): Promise<ImportRun[]> {

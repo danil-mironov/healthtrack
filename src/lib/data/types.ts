@@ -68,6 +68,24 @@ export interface JournalEntry {
   note: string | null;
 }
 
+/** A rule kept for a few weeks, compared with the same number of days before it. */
+export interface Experiment {
+  id: string;
+  title: string;
+  hypothesis: string | null;
+  /** Key of the template it was made from. */
+  template: string | null;
+  start_date: string;
+  end_date: string;
+  metrics: string[];
+  /** Days the rule was broken: left out of the comparison. */
+  skip_dates: string[];
+  status: 'active' | 'finished' | 'abandoned';
+  created_at: string;
+}
+
+export type ExperimentDraft = Omit<Experiment, 'id' | 'created_at'> & { id?: string };
+
 export interface ImportRun {
   id: string;
   source: string;
@@ -121,6 +139,9 @@ export interface DataStore {
   persistStrong(workouts: StrongWorkout[], timeZone: string, onProgress?: ProgressFn): Promise<{ workouts: number; sets: number }>;
   saveProfile(patch: Partial<Profile>): Promise<void>;
   saveJournal(entry: JournalEntry): Promise<void>;
+  listExperiments(): Promise<Experiment[]>;
+  saveExperiment(experiment: ExperimentDraft): Promise<Experiment>;
+  deleteExperiment(id: string): Promise<void>;
   listImports(): Promise<ImportRun[]>;
   logImport(run: Omit<ImportRun, 'id'>): Promise<void>;
   listTokens(): Promise<ApiToken[]>;

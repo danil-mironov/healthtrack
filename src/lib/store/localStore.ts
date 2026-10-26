@@ -10,6 +10,8 @@ import type {
   ApiToken,
   DailyTuple,
   DataStore,
+  Experiment,
+  ExperimentDraft,
   FoodEntry,
   ImportRun,
   JournalEntry,
@@ -38,6 +40,7 @@ interface Snapshot {
   workouts: Workout[];
   sets: StrengthSet[];
   journal: JournalEntry[];
+  experiments?: Experiment[];
   profile: Profile;
   imports: ImportRun[];
 }
@@ -59,6 +62,7 @@ export class LocalStore implements DataStore {
     workouts: Map<string, Workout>;
     sets: Map<string, StrengthSet[]>;
     journal: Map<string, JournalEntry>;
+    experiments: Map<string, Experiment>;
     profile: Profile;
     imports: ImportRun[];
   } | null = null;
@@ -78,6 +82,7 @@ export class LocalStore implements DataStore {
       workouts: new Map((snap?.workouts ?? []).map((w) => [w.id, w])),
       sets: new Map(),
       journal: new Map((snap?.journal ?? []).map((j) => [j.date, j])),
+      experiments: new Map((snap?.experiments ?? []).map((e) => [e.id, e])),
       profile: { ...DEFAULT_PROFILE, ...(snap?.profile ?? {}) },
       imports: snap?.imports ?? [],
     };
@@ -100,6 +105,7 @@ export class LocalStore implements DataStore {
       workouts: [...s.workouts.values()],
       sets: [...s.sets.values()].flat(),
       journal: [...s.journal.values()],
+      experiments: [...s.experiments.values()],
       profile: s.profile,
       imports: s.imports.slice(0, 100),
     };
@@ -184,6 +190,25 @@ export class LocalStore implements DataStore {
   async saveJournal(entry: JournalEntry): Promise<void> {
     const s = await this.load();
     s.journal.set(entry.date, entry);
+    await this.save();
+  }
+
+  async listExperiments(): Promise<Experiment[]> {
+    return [...(await this.load()).experiments.values()].sort((a, b) => b.start_date.localeCompare(a.start_date));
+  }
+
+  async saveExperiment(experiment: ExperimentDraft): Promise<Experiment> {
+    const s = await this.load();
+    const id = experiment.id ?? uuid();
+    const saved: Experiment = { ...experiment, id, created_at: s.experiments.get(id)?.created_at ?? new Date().toISOString() };
+    s.experiments.set(id, saved);
+    await this.save();
+    return saved;
+  }
+
+  async deleteExperiment(id: string): Promise<void> {
+    const s = await this.load();
+    s.experiments.delete(id);
     await this.save();
   }
 

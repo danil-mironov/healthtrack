@@ -22,8 +22,19 @@ export function useInvalidateData() {
   return useCallback(() => qc.invalidateQueries({ queryKey: ['dataset'] }), [qc]);
 }
 
+export function useExperiments() {
+  const { store, storeKey } = useSession();
+  return useQuery({
+    queryKey: ['experiments', storeKey],
+    enabled: !!store,
+    staleTime: 5 * 60_000,
+    queryFn: () => store!.listExperiments(),
+  });
+}
+
 export function useInsights(data: HealthData | undefined) {
-  return useMemo(() => (data ? generateInsights(data) : []), [data]);
+  const experiments = useExperiments().data;
+  return useMemo(() => (data ? generateInsights(data, experiments) : []), [data, experiments]);
 }
 
 // ---------- Global period filter (persisted) ----------
