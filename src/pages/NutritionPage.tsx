@@ -88,7 +88,7 @@ function Nutrition({ data, range }: PageCtx) {
         <TimeChart rows={energyRows} series={energySeries} goal={data.profile.goal_kcal ? { value: data.profile.goal_kcal, label: 'цель' } : undefined} />
       </ChartCard>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <ChartCard
           className="lg:col-span-2"
           title="Белки, жиры и углеводы"
@@ -132,7 +132,7 @@ function Nutrition({ data, range }: PageCtx) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <ChartCard
           title="Белок на кг веса"
           sub="Зелёная зона — 1,6–2,2 г/кг для тренирующихся"
@@ -163,7 +163,7 @@ function Nutrition({ data, range }: PageCtx) {
         <TdeeCard data={data} tdee={tdee} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle sub="По суммарной калорийности за период">Главные продукты</CardTitle>
           {foods.length ? (

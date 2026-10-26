@@ -33,7 +33,7 @@ function Journal({ data, range }: PageCtx) {
   const entries = [...data.journal.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
           <div className="mb-2 flex items-center justify-between">
             <button className="rounded-lg p-1.5 text-muted hover:bg-surface-2" onClick={() => setDate(addDays(date, -1))} aria-label="Предыдущий день">

@@ -39,7 +39,8 @@ export type Row = { date: string } & Record<string, unknown>;
 export function axisNumber(v: number): string {
   const a = Math.abs(v);
   if (a >= 1000) return `${fmt(v / 1000, a % 1000 === 0 ? 0 : 1)}k`;
-  return fmt(v, a < 10 && v % 1 !== 0 ? 1 : 0);
+  // fractional ticks (20.5 between 20 and 21) keep their decimal, or labels repeat
+  return fmt(v, Math.abs(v % 1) > 1e-9 ? 1 : 0);
 }
 
 export function legendFor(series: SeriesSpec[]): LegendItem[] {

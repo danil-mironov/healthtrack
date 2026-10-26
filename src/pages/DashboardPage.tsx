@@ -62,7 +62,7 @@ function Dashboard({ data }: PageCtx) {
         {data.profile.display_name ? `, ${data.profile.display_name}` : ''}! Последние данные: {data.lastDate ? fmtRelativeDay(data.lastDate, today) : '—'}.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <ReadinessCard data={data} />
         <TodayCard data={data} />
         <Card className="flex flex-col">
@@ -149,12 +149,12 @@ function Dashboard({ data }: PageCtx) {
         <StatTile label="Тренировок за 7 дней" value={workouts7} delta={{ value: workouts7 - workoutsPrev, better: 'up', vs: 'к прошлой нед.' }} foot={`цель — ${data.profile.goal_workouts_per_week} в неделю`} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <StepsChart data={data} from={addDays(today, -29)} to={today} title="Шаги за 30 дней" />
         <SleepStagesChart data={data} from={addDays(today, -13)} to={today} title="Сон за 2 недели" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <WeightChart data={data} from={addDays(today, -89)} to={today} title="Вес за 3 месяца" />
         <Card>
           <CardTitle
@@ -170,7 +170,7 @@ function Dashboard({ data }: PageCtx) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <JournalCheckin data={data} />
       </div>
     </div>

@@ -61,10 +61,11 @@ export function StatTile({
     <div className={cn('flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-4', className)}>
       <div className="truncate text-[13px] text-ink-2">{label}</div>
       <div className="mt-1 flex items-end justify-between gap-2">
-        <div className="flex min-w-0 items-baseline gap-1">
+        {/* the unit wraps under a long value instead of truncating it in narrow tiles */}
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 gap-y-1">
           <span
             className={cn(
-              'truncate font-semibold leading-none tracking-tight text-ink',
+              'max-w-full truncate font-semibold leading-none tracking-tight text-ink',
               typeof value === 'string' && value.length > 7 ? 'text-[21px]' : 'text-[26px]',
             )}
           >
@@ -72,7 +73,12 @@ export function StatTile({
           </span>
           {unit && <span className="shrink-0 text-sm text-muted">{unit}</span>}
         </div>
-        {showSpark && <Sparkline values={spark} color={sparkColor} />}
+        {/* phones: two tiles per row leave no room for a sparkline next to the value */}
+        {showSpark && (
+          <div className="hidden shrink-0 sm:block">
+            <Sparkline values={spark} color={sparkColor} />
+          </div>
+        )}
       </div>
       {delta && delta.value !== null && (
         <div className="mt-2 flex min-w-0">

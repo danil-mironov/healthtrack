@@ -55,7 +55,7 @@ function SourceStatus({ data }: { data: HealthData }) {
   return (
     <section>
       <h2 className="mb-3 text-lg font-semibold">Состояние источников</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sources.map((s) => {
           const f = freshness(s.last, data.today, s.okDays);
           return (
@@ -241,7 +241,7 @@ function Automation() {
       <p className="mb-3 max-w-3xl text-sm text-muted">
         Приложение HealthTrack для iPhone читает «Здоровье» и само отправляет данные в фоне — со всеми тренировками, продуктами и кольцами, без экспорта и сторонних приложений.
       </p>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {nativeApp ? <NativeSync /> : <IphoneApp />}
         <Card>
           <CardTitle sub="Каждое приложение даёт только то, в чём оно источник правды">Что берём из каждого источника</CardTitle>

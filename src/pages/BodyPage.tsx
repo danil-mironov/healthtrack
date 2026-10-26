@@ -67,12 +67,12 @@ function Body({ data, range }: PageCtx) {
         <StatTile label="ИМТ" value={fmt(w.bmi, 1)} foot={bmi?.label} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <WeightChart data={data} from={range.from} to={range.to} title={`Вес ${rangeText(range.days)}`} className="lg:col-span-2" />
         <GoalCard data={data} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Состав тела"
           sub={last ? `Изменение с начала периода: жир ${fmtSigned(last.dFat, 1)} кг, безжировая масса ${fmtSigned(last.dLean, 1)} кг` : 'Изменение жировой и безжировой массы, кг'}

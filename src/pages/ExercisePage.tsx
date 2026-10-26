@@ -64,7 +64,7 @@ function Exercise({ data, exercise }: PageCtx & { exercise: string }) {
       >
         <TimeChart rows={rows} series={strengthSeries} yFormat={(v) => fmt(v, 0)} />
       </ChartCard>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <ChartCard
           className="lg:col-span-2"
           title="Объём за тренировку"

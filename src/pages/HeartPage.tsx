@@ -42,12 +42,12 @@ function Heart({ data, range, prev }: PageCtx) {
         <StatTile label="Готовность в среднем" value={fmt(mean(readinessRows.map((r) => r.v)))} unit="/100" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <BaselineChart data={data} from={from} to={to} metric="resting_hr" title="Пульс в покое" unit="уд/мин" better="down" />
         <BaselineChart data={data} from={from} to={to} metric="hrv" title="Вариабельность пульса (HRV)" unit="мс" better="up" />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Готовность к нагрузке"
           sub="HRV и пульс покоя относительно вашей нормы, сон и вчерашняя нагрузка"
@@ -75,7 +75,7 @@ function Heart({ data, range, prev }: PageCtx) {
 
       <HrRangeChart data={data} from={range.days > 120 ? addDays(to, -119) : from} to={to} />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <MetricMini data={data} from={from} to={to} metric="walking_hr" title="Средний пульс при ходьбе" unit="уд/мин" color={DOMAIN.heart} />
         <MetricMini data={data} from={from} to={to} metric="walking_speed" title="Скорость ходьбы" unit="км/ч" color={DOMAIN.heart} decimals={1} />
         <MetricMini data={data} from={from} to={to} metric="walking_asymmetry" title="Асимметрия ходьбы" unit="%" color={DOMAIN.heart} decimals={1} sub="Меньше — лучше; рост может говорить о травме" />

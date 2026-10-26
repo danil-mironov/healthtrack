@@ -54,7 +54,7 @@ function Activity({ data, range, prev }: PageCtx) {
 
       <StepsChart data={data} from={from} to={to} title={`Шаги ${rangeText(range.days)}`} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Активные калории"
           legend={legendFor(energySeries)}
@@ -96,7 +96,7 @@ function Activity({ data, range, prev }: PageCtx) {
         </ChartCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardTitle sub="Год активности: насыщенность — доля цели по шагам">Календарь шагов</CardTitle>
           <CalendarHeatmap
@@ -117,7 +117,7 @@ function Activity({ data, range, prev }: PageCtx) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardTitle sub={`Доля дней, когда кольцо закрыто · ${rings.days} дн. с данными`}>Кольца Apple Fitness</CardTitle>
           {rings.days ? (

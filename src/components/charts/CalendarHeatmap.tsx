@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dayNum, isoWeekday, weekStart } from '@shared/time.ts';
 import { fmtDate } from '../../lib/format.ts';
 import { SEQ } from './palette.ts';
@@ -20,6 +20,7 @@ const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'и�
 /** GitHub-style calendar: one column per week, sequential single-hue ramp. */
 export function CalendarHeatmap({ from, to, value, thresholds, format, legend }: HeatmapProps) {
   const [hover, setHover] = useState<{ date: string; v: number | null; x: number; y: number } | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const start = weekStart(from);
   const weeks = Math.ceil((dayNum(to) - dayNum(start) + 1) / 7);
   const cell = 12;
@@ -61,9 +62,15 @@ export function CalendarHeatmap({ from, to, value, thresholds, format, legend }:
     return SEQ[i === -1 ? Math.min(thresholds.length, SEQ.length - 1) : Math.min(i, SEQ.length - 1)];
   };
 
+  // On a phone the year does not fit: start at the latest weeks, scroll left for the past.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [width]);
+
   return (
     <div className="relative">
-      <div className="overflow-x-auto pb-1">
+      <div ref={scroller} className="overflow-x-auto pb-1">
         <svg width={width} height={height} role="img" aria-label="Календарь активности" className="block">
           {months.map((m) => (
             <text key={m.x} x={m.x} y={10} fontSize={10} fill="var(--muted)">

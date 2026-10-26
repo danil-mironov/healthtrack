@@ -92,7 +92,7 @@ function Settings({ profile }: { profile: Profile }) {
     <div className="max-w-3xl space-y-5">
       <Card>
         <CardTitle sub="Возраст и пол нужны для норм VO₂ max и расчёта нагрузки; часовой пояс — для привязки тренировок Strong">Профиль</CardTitle>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Имя">
             <Input value={p.display_name ?? ''} onChange={(e) => set('display_name', e.target.value || null)} />
           </Field>
@@ -123,7 +123,7 @@ function Settings({ profile }: { profile: Profile }) {
 
       <Card>
         <CardTitle sub="Цели используются в графиках, кольцах прогресса и рекомендациях">Цели</CardTitle>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Шагов в день">
             <Input inputMode="numeric" value={p.goal_steps} onChange={(e) => set('goal_steps', Number(e.target.value) || 0)} />
           </Field>

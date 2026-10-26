@@ -72,7 +72,7 @@ function Sleep({ data, range, prev }: PageCtx) {
 
       <SleepStagesChart data={data} from={range.from} to={range.to} title={`Сон ${rangeText(range.days)}`} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Режим сна"
           sub="Каждая полоса — от засыпания до пробуждения"
@@ -124,7 +124,7 @@ function Sleep({ data, range, prev }: PageCtx) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardTitle sub={`Средняя длительность ${rangeText(range.days)}`}>По дням недели</CardTitle>
           <HBarList
@@ -164,7 +164,7 @@ function Sleep({ data, range, prev }: PageCtx) {
         </ChartCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <MetricMini data={data} from={range.from} to={range.to} metric="respiratory_rate" title="Частота дыхания" unit="вд/мин" color={DOMAIN.sleep} decimals={1} />
         <ChartCard
           title="Температура запястья"

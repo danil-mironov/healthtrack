@@ -50,7 +50,7 @@ function Training({ data, range }: PageCtx) {
         <StatTile label="Нагрузка 7 / 28 дней" value={load ? fmt(load.ratio, 2) : '—'} foot={zone?.label ?? 'мало данных'} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Тоннаж по неделям"
           sub="Силовые из Strong, кг"
@@ -98,7 +98,7 @@ function Training({ data, range }: PageCtx) {
         </ChartCard>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardTitle sub="Год тренировок · насыщенность — минуты за день">Календарь</CardTitle>
           <CalendarHeatmap
@@ -120,7 +120,7 @@ function Training({ data, range }: PageCtx) {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card>
           <CardTitle sub={`Рабочие подходы в неделю${range.days < 28 ? ' (за 4 недели)' : ''}; вспомогательные мышцы — ½ подхода`}>Мышечные группы</CardTitle>
           {muscles.length ? (
