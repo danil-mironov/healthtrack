@@ -2,7 +2,7 @@ import { activityInfo } from '@shared/workout-types.ts';
 import { addDays, dateRange, dayNum, weekStart } from '@shared/time.ts';
 import type { HealthData, SetView } from '../data/dataset.ts';
 import { MUSCLE_LABELS, muscleOf, type MuscleGroup } from './muscles.ts';
-import { linearRegression, mean } from './stats.ts';
+import { linearRegression, mean, median } from './stats.ts';
 
 export interface Session {
   date: string;
@@ -248,4 +248,168 @@ export function activityMinutes(data: HealthData, from: string, to: string): { t
   return [...map.entries()]
     .map(([type, v]) => ({ type, label: activityInfo(type).label, ...v }))
     .sort((a, b) => b.minutes - a.minutes);
+}
+
+// ---------------------------------------------------------------------------
+// Progress charts
+// ---------------------------------------------------------------------------
+
+export type ProgressMetric = 'e1rm' | 'weight' | 'volume';
+
+export interface ProgressPoint {
+  date: string;
+  value: number;
+  /** Smoothed level: one heavy or light day does not move it much. */
+  trend: number;
+  /** A new best by more than 0.5 %, from the third session on (like personalRecords). */
+  pr: boolean;
+}
+
+/** Half-width of the trend window, days. */
+export const PROGRESS_BANDWIDTH = 28;
+
+/**
+ * Robust local linear regression (LOWESS: tricube weights within ±`bandwidth` days, one pass
+ * that down-weights outliers such as a deload day). Unlike a moving average it does not lag
+ * behind the sessions.
+ */
+export function lowess(xs: readonly number[], ys: readonly number[], bandwidth: number, iterations = 1): number[] {
+  let robust = xs.map(() => 1);
+  let fit: number[] = [];
+  for (let it = 0; it <= iterations; it++) {
+    fit = xs.map((x0) => {
+      let sw = 0;
+      let sx = 0;
+      let sy = 0;
+      let sxx = 0;
+      let sxy = 0;
+      for (let j = 0; j < xs.length; j++) {
+        const d = Math.abs(xs[j] - x0);
+        if (d >= bandwidth) continue;
+        const w = (1 - (d / bandwidth) ** 3) ** 3 * robust[j];
+        const x = xs[j] - x0;
+        sw += w;
+        sx += w * x;
+        sy += w * ys[j];
+        sxx += w * x * x;
+        sxy += w * x * ys[j];
+      }
+      if (sw <= 0) return NaN;
+      const den = sw * sxx - sx * sx;
+      // the fitted line at x0 (or the weighted mean when all points share one day)
+      return den > 1e-9 ? (sy * sxx - sx * sxy) / den : sy / sw;
+    });
+    if (it === iterations) break;
+    const residuals = ys.map((y, i) => Math.abs(y - fit[i]));
+    const scale = 6 * (median(residuals.filter(Number.isFinite)) ?? 0);
+    if (scale <= 1e-9) break;
+    robust = residuals.map((r) => (r < scale ? (1 - (r / scale) ** 2) ** 2 : 0));
+  }
+  return fit.map((f, i) => (Number.isFinite(f) ? f : ys[i]));
+}
+
+const PROGRESS_VALUE: Record<ProgressMetric, (s: Session) => number | null> = {
+  e1rm: (s) => s.bestE1rm,
+  weight: (s) => s.topWeight,
+  volume: (s) => (s.volume > 0 ? s.volume : null),
+};
+
+/** One point per training day (two workouts on one day keep the better value). */
+export function exerciseProgress(sessions: readonly Session[], metric: ProgressMetric = 'e1rm'): ProgressPoint[] {
+  const byDate = new Map<string, number>();
+  for (const s of sessions) {
+    const v = PROGRESS_VALUE[metric](s);
+    if (v !== null && Number.isFinite(v)) byDate.set(s.date, Math.max(v, byDate.get(s.date) ?? -Infinity));
+  }
+  const points = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value }));
+  const trend = lowess(
+    points.map((p) => dayNum(p.date)),
+    points.map((p) => p.value),
+    PROGRESS_BANDWIDTH,
+  );
+  let best = -Infinity;
+  return points.map((p, i) => {
+    const pr = i >= 2 && p.value > best * 1.005;
+    best = Math.max(best, p.value);
+    return { date: p.date, value: p.value, trend: trend[i], pr };
+  });
+}
+
+export interface ProgressChange {
+  start: number;
+  end: number;
+  abs: number;
+  pct: number;
+  records: number;
+}
+
+/** How the trend moved over [from, to]: from the level coming into the window to the last session. */
+export function progressChange(points: readonly ProgressPoint[], from: string, to: string): ProgressChange | null {
+  const inRange = points.filter((p) => p.date >= from && p.date <= to);
+  if (inRange.length < 2) return null;
+  const before = points.filter((p) => p.date < from).at(-1);
+  const start = before?.trend ?? inRange[0].trend;
+  const end = inRange.at(-1)!.trend;
+  return { start, end, abs: end - start, pct: start ? ((end - start) / start) * 100 : 0, records: inRange.filter((p) => p.pr).length };
+}
+
+export type ProgressRow = {
+  date: string;
+  value: number | null;
+  trend: number | null;
+  pr: number | null;
+};
+
+/**
+ * Daily rows for a time-proportional chart: session values on their days, the trend
+ * interpolated between sessions and broken across breaks longer than `gapDays`.
+ */
+export function progressRows(points: readonly ProgressPoint[], from: string, to: string, gapDays = 35): ProgressRow[] {
+  const rows: ProgressRow[] = [];
+  let i = 0;
+  for (const date of dateRange(from, to)) {
+    while (i < points.length && points[i].date < date) i++;
+    const exact = points[i]?.date === date ? points[i] : null;
+    const prev = points[i - 1];
+    const next = points[i];
+    let trend: number | null = exact?.trend ?? null;
+    if (!exact && prev && next) {
+      const span = dayNum(next.date) - dayNum(prev.date);
+      if (span <= gapDays) trend = prev.trend + ((next.trend - prev.trend) * (dayNum(date) - dayNum(prev.date))) / span;
+    }
+    rows.push({ date, value: exact?.value ?? null, trend, pr: exact?.pr ? exact.value : null });
+  }
+  return rows;
+}
+
+export type ProgressState = 'growing' | 'plateau' | 'declining' | 'stable';
+
+/** The badge agrees with the change shown next to it; plateau = no new best for 6+ weeks. */
+export function progressState(summary: Pick<ExerciseSummary, 'plateau'>, change: ProgressChange | null): ProgressState {
+  if (change && change.pct <= -3) return 'declining';
+  if (change && change.pct >= 2) return 'growing';
+  if (summary.plateau) return 'plateau';
+  return 'stable';
+}
+
+export interface ProgressHighlight {
+  summary: ExerciseSummary;
+  points: ProgressPoint[];
+  change: ProgressChange | null;
+  state: ProgressState;
+}
+
+/** The most trained exercises of the window with their e1RM progress. */
+export function progressHighlights(data: HealthData, from: string, to: string, limit = 6): ProgressHighlight[] {
+  const sessions = sessionsByExercise(data);
+  const out: ProgressHighlight[] = [];
+  for (const summary of exerciseSummaries(data, from, to)) {
+    if (summary.muscle === 'cardio') continue;
+    const points = exerciseProgress(sessions.get(summary.name) ?? []).filter((p) => p.date <= to);
+    if (points.filter((p) => p.date >= from).length < 3) continue;
+    const change = progressChange(points, from, to);
+    out.push({ summary, points, change, state: progressState(summary, change) });
+    if (out.length >= limit) break;
+  }
+  return out;
 }

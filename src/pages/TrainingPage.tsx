@@ -1,5 +1,5 @@
 import { Trophy } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { addDays, dayNum } from '@shared/time.ts';
 import { PageHeader } from '../app/AppLayout.tsx';
@@ -8,13 +8,27 @@ import { CalendarHeatmap } from '../components/charts/CalendarHeatmap.tsx';
 import { ChartCard, DataTable } from '../components/charts/ChartCard.tsx';
 import { HBarList } from '../components/charts/HBarList.tsx';
 import { DOMAIN } from '../components/charts/palette.ts';
+import { Sparkline } from '../components/charts/Sparkline.tsx';
 import { TimeChart } from '../components/charts/TimeChart.tsx';
+import { ProgressCard } from '../components/domain/ExerciseProgress.tsx';
 import { WorkoutList } from '../components/domain/WorkoutList.tsx';
 import { Card, CardTitle, Segmented, StatusBadge } from '../components/ui/primitives.tsx';
 import { StatTile } from '../components/ui/StatTile.tsx';
 import { MUSCLE_LABELS } from '../lib/analytics/muscles.ts';
-import { acwr, acwrZone, activityMinutes, exerciseSummaries, muscleWeeklySets, personalRecords, weeklyTraining } from '../lib/analytics/training.ts';
-import { fmt, fmtCompact, fmtDate, fmtDuration, fmtSigned } from '../lib/format.ts';
+import {
+  acwr,
+  acwrZone,
+  activityMinutes,
+  exerciseProgress,
+  exerciseSummaries,
+  muscleWeeklySets,
+  personalRecords,
+  progressHighlights,
+  sessionsByExercise,
+  weeklyTraining,
+} from '../lib/analytics/training.ts';
+import type { HealthData } from '../lib/data/dataset.ts';
+import { fmt, fmtCompact, fmtDate, fmtDuration, fmtSigned, plural } from '../lib/format.ts';
 
 export default function TrainingPage() {
   return (
@@ -38,6 +52,8 @@ function Training({ data, range }: PageCtx) {
   const muscles = muscleWeeklySets(data, range.days < 28 ? addDays(to, -27) : from, to);
   const types = activityMinutes(data, from, to);
   const exercises = exerciseSummaries(data, from, to).filter((e) => e.muscle !== 'cardio');
+  // Progress needs a longer view than a week or a month
+  const progressFrom = range.days < 84 ? addDays(to, -83) : from;
 
   return (
     <div className="space-y-5">
@@ -49,6 +65,8 @@ function Training({ data, range }: PageCtx) {
         <StatTile label="Рекордов" value={prs.length} foot="оценочный 1ПМ или вес" />
         <StatTile label="Нагрузка 7 / 28 дней" value={load ? fmt(load.ratio, 2) : '—'} foot={zone?.label ?? 'мало данных'} />
       </div>
+
+      <ProgressGrid data={data} from={progressFrom} to={to} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
@@ -160,7 +178,7 @@ function Training({ data, range }: PageCtx) {
         </Card>
       </div>
 
-      <ExerciseTable exercises={exercises} />
+      <ExerciseTable data={data} exercises={exercises} to={to} />
 
       <Card>
         <CardTitle sub="Нажмите, чтобы увидеть подходы">Тренировки за период</CardTitle>
@@ -170,10 +188,42 @@ function Training({ data, range }: PageCtx) {
   );
 }
 
+function ProgressGrid({ data, from, to }: { data: HealthData; from: string; to: string }) {
+  const items = useMemo(() => progressHighlights(data, from, to, 6), [data, from, to]);
+  if (!items.length) return null;
+  const weeks = Math.round((dayNum(to) - dayNum(from) + 1) / 7);
+  return (
+    <section>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-ink">Прогресс в упражнениях</h2>
+          <p className="text-[13px] text-muted">
+            Самые частые упражнения: оценочный 1ПМ и тренд за {weeks} {plural(weeks, 'неделю', 'недели', 'недель')}
+          </p>
+        </div>
+        <a href="#exercises" className="text-[13px] text-accent-ink hover:underline">
+          Все упражнения ↓
+        </a>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((item) => (
+          <ProgressCard key={item.summary.name} item={item} from={from} to={to} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 type SortKey = 'sessions' | 'trend' | 'best' | 'last';
 
-function ExerciseTable({ exercises }: { exercises: ReturnType<typeof exerciseSummaries> }) {
+function ExerciseTable({ data, exercises, to }: { data: HealthData; exercises: ReturnType<typeof exerciseSummaries>; to: string }) {
   const [sort, setSort] = useState<SortKey>('sessions');
+  // e1RM trend over the last 12 weeks for each exercise
+  const sparks = useMemo(() => {
+    const sessions = sessionsByExercise(data);
+    const since = addDays(to, -83);
+    return new Map(exercises.map((e) => [e.name, exerciseProgress(sessions.get(e.name) ?? []).filter((p) => p.date >= since && p.date <= to).map((p) => p.trend)]));
+  }, [data, exercises, to]);
   const sorted = [...exercises].sort((a, b) => {
     if (sort === 'trend') return (b.trendPct ?? -999) - (a.trendPct ?? -999);
     if (sort === 'best') return (b.bestE1rm ?? 0) - (a.bestE1rm ?? 0);
@@ -181,7 +231,7 @@ function ExerciseTable({ exercises }: { exercises: ReturnType<typeof exerciseSum
     return b.sessions - a.sessions;
   });
   return (
-    <Card>
+    <Card id="exercises" className="scroll-mt-20">
       <CardTitle
         sub="1ПМ — оценка максимума на 1 повтор по формуле Эпли; тренд — изменение за 12 недель"
         right={
@@ -217,6 +267,7 @@ function ExerciseTable({ exercises }: { exercises: ReturnType<typeof exerciseSum
             { key: 'muscle', label: 'Группа', render: (e) => <span className="text-ink-2">{MUSCLE_LABELS[e.muscle]}</span> },
             { key: 'sessions', label: 'Трен.', align: 'right', render: (e) => e.sessions },
             { key: 'best', label: 'Лучший 1ПМ', align: 'right', render: (e) => (e.bestE1rm ? `${fmt(e.bestE1rm, 1)} кг` : '—') },
+            { key: 'spark', label: '12 недель', render: (e) => <Sparkline values={sparks.get(e.name) ?? []} color="var(--s-blue)" /> },
             { key: 'trend', label: 'Тренд/мес', align: 'right', render: (e) => (e.trendPct === null ? '—' : `${fmtSigned(e.trendPct, 1)} %`) },
             {
               key: 'state',
