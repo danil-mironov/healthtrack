@@ -2,12 +2,15 @@ import SwiftUI
 import WebKit
 
 /// WKWebView with the HealthTrack bridge:
-///   web → app: `window.HealthTrackNative.post({ type: 'connect' | 'syncNow' | 'syncHistory' | 'disconnect' | 'getStatus' | 'theme', … })`
+///   web → app: `window.HealthTrackNative.post({ type: 'connect' | 'syncNow' | 'syncHistory' | 'disconnect' | 'getStatus' | 'theme'
+///              | 'enableNotifications' | 'testNotification', … })`
 ///   app → web: `window` event `healthtrack-native` with the sync status (src/lib/native.ts).
 struct WebView: UIViewRepresentable {
     let url: URL
     let status: SyncStatus
     let reloadToken: Int
+    /// A path to open on top of the app, e.g. from a tapped notification.
+    let openPath: String?
     let onTheme: (Color, Bool) -> Void
     let onLoad: (String?) -> Void
 
@@ -45,6 +48,13 @@ struct WebView: UIViewRepresentable {
             context.coordinator.reloadToken = reloadToken
             web.load(URLRequest(url: url))
         }
+        if openPath == nil {
+            context.coordinator.openedPath = nil
+        } else if let path = openPath, path != context.coordinator.openedPath, let target = URL(string: path, relativeTo: url) {
+            context.coordinator.openedPath = path
+            web.load(URLRequest(url: target.absoluteURL))
+            Task { @MainActor in DeepLink.shared.path = nil }
+        }
         context.coordinator.push(status)
     }
 
@@ -68,6 +78,7 @@ struct WebView: UIViewRepresentable {
         var parent: WebView
         weak var web: WKWebView?
         var reloadToken = 0
+        var openedPath: String?
         private var lastPushed: SyncStatus?
         private var loaded = false
 
@@ -122,6 +133,10 @@ struct WebView: UIViewRepresentable {
                 await SyncEngine.shared.sync(.recent(days: 7), reason: .manual)
             case "syncHistory":
                 await SyncEngine.shared.sync(.history, reason: .manual)
+            case "enableNotifications":
+                await Notifier.enable()
+            case "testNotification":
+                await Notifier.test()
             case "disconnect":
                 Keychain.set(nil, for: "token")
                 await SyncEngine.shared.disconnect()

@@ -15,6 +15,8 @@ export interface NativeStatus {
   historySyncedAt?: string;
   /** Recent sync events, newest last ("26.10 19:52:10 старт: вся история"). */
   log?: string[];
+  /** Permission for morning alerts; missing in app versions without them. */
+  notifications?: 'authorized' | 'denied' | 'notDetermined';
   version: string;
 }
 
@@ -23,7 +25,9 @@ export type NativeMessage =
   | { type: 'connect'; token: string; ingestUrl: string }
   | { type: 'syncNow' }
   | { type: 'syncHistory' }
-  | { type: 'disconnect' };
+  | { type: 'disconnect' }
+  | { type: 'enableNotifications' }
+  | { type: 'testNotification' };
 
 interface NativeBridge {
   platform: 'ios';
@@ -46,6 +50,7 @@ if (mockNative !== null) {
     syncing: false,
     version: 'dev',
     log: ['26.10 19:43:01 старт: последние 2 дн.', '26.10 19:43:09 готово: Синхронизировано: 2 дня, 2 ночи сна'],
+    notifications: 'notDetermined',
   };
   const emit = (patch: Partial<NativeStatus> = {}) => {
     status = { ...status, ...patch };
@@ -71,6 +76,7 @@ if (mockNative !== null) {
         finish('История загружена с 2024-10-26');
       }
       if (message.type === 'disconnect') emit({ connected: false, lastMessage: undefined, lastSyncAt: undefined });
+      if (message.type === 'enableNotifications') emit({ notifications: 'authorized' });
     },
   };
 }

@@ -130,4 +130,6 @@ struct ServerReply: Decodable {
     let ok: Bool?
     let message: String?
     let error: String?
+    /// Early signs of illness or poor recovery in this morning's data.
+    let alert: Notifier.Alert?
 }

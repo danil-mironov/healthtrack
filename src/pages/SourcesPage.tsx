@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Apple, Check, Copy, Dumbbell, FileArchive, HeartPulse, History, KeyRound, RefreshCw, Scale, Smartphone, Terminal, Trash2, Upload, Utensils, Watch } from 'lucide-react';
+import { Apple, Bell, Check, Copy, Dumbbell, FileArchive, HeartPulse, History, KeyRound, RefreshCw, Scale, Smartphone, Terminal, Trash2, Upload, Utensils, Watch } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { dayNum } from '@shared/time.ts';
 import { PageHeader } from '../app/AppLayout.tsx';
@@ -9,7 +9,7 @@ import { Button, Card, CardTitle, Input, Label, Meter, Modal, StatusBadge, type 
 import type { HealthData } from '../lib/data/dataset.ts';
 import { fmt, fmtDate, fmtDateTime, fmtRelativeDay } from '../lib/format.ts';
 import { importFile, type ImportProgress, type ImportResult } from '../lib/import/runImport.ts';
-import { nativeApp, postNative, useNativeStatus } from '../lib/native.ts';
+import { nativeApp, postNative, useNativeStatus, type NativeStatus } from '../lib/native.ts';
 import { ingestUrl } from '../lib/supabase.ts';
 import { cn } from '../lib/utils.ts';
 
@@ -344,6 +344,7 @@ function NativeSync() {
               Отключить
             </Button>
           </div>
+          <MorningAlerts status={status} />
           <p className="text-xs text-muted">
             {status.historySyncedAt
               ? `Вся история загружена ${fmtDateTime(status.historySyncedAt)}.`
@@ -368,6 +369,35 @@ function NativeSync() {
         iOS будит приложение, когда в «Здоровье» появляются новые данные (обычно не чаще раза в час), и каждый раз отправляет последние дни целиком. Пока iPhone заблокирован, «Здоровье» зашифровано — синхронизация продолжится после разблокировки. Не закрывайте приложение смахиванием: тогда фоновая синхронизация остановится до следующего запуска. Strong: Профиль → ⚙︎ → «Экспорт данных» → «Поделиться» → HealthTrack.
       </p>
     </Card>
+  );
+}
+
+/** Permission for the morning notification about signs of illness or poor recovery. */
+function MorningAlerts({ status }: { status: NativeStatus }) {
+  if (!status.notifications) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line px-3 py-2.5">
+      <Bell className="size-4 shrink-0 text-muted" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-ink">Утренние предупреждения</p>
+        <p className="text-xs text-muted">
+          {status.notifications === 'authorized'
+            ? 'Включены: если ночные показатели похожи на начало болезни или плохое восстановление, утром придёт уведомление.'
+            : status.notifications === 'denied'
+              ? 'Уведомления выключены в настройках iPhone.'
+              : 'Уведомление утром, если ночные показатели похожи на начало болезни или плохое восстановление.'}
+        </p>
+      </div>
+      {status.notifications === 'authorized' ? (
+        <Button size="sm" variant="ghost" onClick={() => postNative({ type: 'testNotification' })}>
+          Проверить
+        </Button>
+      ) : (
+        <Button size="sm" onClick={() => postNative({ type: 'enableNotifications' })}>
+          {status.notifications === 'denied' ? 'Открыть настройки' : 'Включить'}
+        </Button>
+      )}
+    </div>
   );
 }
 

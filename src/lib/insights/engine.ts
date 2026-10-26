@@ -9,6 +9,7 @@ import { discoverCorrelations } from '../analytics/correlations.ts';
 import { baseline, readiness, vo2maxLevel } from '../analytics/heart.ts';
 import { evaluateNorms, isDeviation, type NormGroup } from '../analytics/norms.ts';
 import { lastDays } from '../analytics/period.ts';
+import { latestAssessment } from '../analytics/signals.ts';
 import { tagImpacts } from '../analytics/journal.ts';
 import { LEG_GROUPS, MAJOR_GROUPS, MUSCLE_LABELS, movementOf } from '../analytics/muscles.ts';
 import { NUTRIENT_TARGETS, adaptiveTdee, calorieFloor, caloriesForRate, isTdeeSuspicious, summarizeNutrition } from '../analytics/nutrition.ts';
@@ -232,6 +233,22 @@ const readinessRule: Rule = (c) => {
     });
   }
   return null;
+};
+
+/** Early signs of illness or poor recovery in this morning's data (the iPhone app also notifies). */
+const signalsRule: Rule = (c) => {
+  const a = latestAssessment(c.data, c.ref);
+  if (!a || a.level === 'none' || !a.kind) return null;
+  return ins({
+    id: `signals-${a.kind}`,
+    category: 'recovery',
+    severity: a.level === 'warning' ? 'warning' : 'info',
+    title: a.title,
+    text: a.body,
+    action: a.advice[0],
+    link: '/heart#signals',
+    priority: a.level === 'warning' ? 20 : 4,
+  });
 };
 
 const hrvTrend: Rule = (c) => {
@@ -920,6 +937,7 @@ const normsRule: Rule = (c) =>
 const RULES: Rule[] = [
   freshness,
   readinessRule,
+  signalsRule,
   sleepDuration,
   sleepRegularity,
   hrvTrend,

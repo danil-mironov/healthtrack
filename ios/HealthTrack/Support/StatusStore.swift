@@ -10,6 +10,8 @@ struct SyncStatus: Codable, Equatable {
     var historySyncedAt: Date?
     /// Recent sync events, newest last.
     var log: [String] = []
+    /// Permission for morning alerts: "authorized" | "denied" | "notDetermined".
+    var notifications: String?
 }
 
 /// Sync state shown by the web app (Sources page) through the bridge.

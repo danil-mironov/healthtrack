@@ -3,6 +3,7 @@ import SwiftUI
 /// The web app full screen; the safe areas take its background colour.
 struct ShellView: View {
     @EnvironmentObject private var status: StatusStore
+    @ObservedObject private var link = DeepLink.shared
     @State private var background = Color(.systemBackground)
     @State private var dark: Bool?
     @State private var loading = true
@@ -16,6 +17,7 @@ struct ShellView: View {
                 url: AppConfig.webURL,
                 status: status.status,
                 reloadToken: reloadToken,
+                openPath: link.path,
                 onTheme: { color, isDark in
                     background = color
                     dark = isDark

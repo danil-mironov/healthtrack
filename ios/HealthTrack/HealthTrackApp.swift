@@ -37,6 +37,7 @@ struct HealthTrackApp: App {
                 // An interrupted history upload continues; otherwise refresh the last week.
                 let resume = SyncEngine.historyInterrupted
                 Task { await SyncEngine.shared.sync(resume ? .history : .recent(days: 7), reason: resume ? .manual : .foreground) }
+                Task { await Notifier.refresh(ask: true) }
             case .background:
                 BackgroundRefresh.schedule()
             default:

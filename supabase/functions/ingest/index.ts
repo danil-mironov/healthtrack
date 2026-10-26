@@ -10,15 +10,18 @@
 //   * Health Auto Export REST API JSON (v2): { data: { metrics: [...], workouts: [...] } }
 //   * HealthTrack CLI batches:               { format: "healthtrack.batch.v1", batch: {…} }
 //
-// Every response carries a short Russian `message` the app shows to the user.
+// Every response carries a short Russian `message` the app shows to the user. A sync from the
+// iPhone app that brings this morning's data may also carry `alert`: early signs of illness or
+// poor recovery, which the app shows as a notification.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { isAppPayload, normalizeAppPayload } from '../_shared/app-sync.ts';
+import { assessNight, SIGNAL_METRICS, type NightlySeries, type SignalMetric } from '../_shared/early-warning.ts';
 import { isHaePayload, normalizeHae } from '../_shared/hae.ts';
 import { persistBatch, persistStrong, type DbLike, type PersistResult } from '../_shared/persist.ts';
 import { isShortcutPayload, normalizeShortcut } from '../_shared/shortcut.ts';
 import { parseStrongCsv } from '../_shared/strong.ts';
-import { isValidTimeZone } from '../_shared/time.ts';
+import { addDays, isValidTimeZone, todayKey } from '../_shared/time.ts';
 import { emptyMeta, type NormalizedBatch } from '../_shared/types.ts';
 
 const CORS = {
@@ -155,6 +158,34 @@ function appMessage(batch: NormalizedBatch, saved: PersistResult): string {
   return `Синхронизировано: ${parts.join(', ')}`;
 }
 
+/**
+ * After a sync that brought this morning's data: a notification-worthy sign of illness or poor
+ * recovery for the night that ended today (see _shared/early-warning.ts), or null.
+ */
+async function morningAlert(admin: SupabaseClient, userId: string, lastDate: string | undefined) {
+  const tz = await userTimeZone(admin, userId);
+  const today = todayKey(tz);
+  if (lastDate !== today) return null;
+  const [{ data: rows, error }, { data: workouts }] = await Promise.all([
+    admin.from('daily_metrics').select('metric, date, value').eq('user_id', userId).in('metric', SIGNAL_METRICS).gte('date', addDays(today, -70)).lte('date', today),
+    admin.from('workouts').select('local_start, duration_min').eq('user_id', userId).gte('local_start', addDays(today, -27)),
+  ]);
+  if (error || !rows) return null;
+  const series: NightlySeries = {};
+  for (const r of rows) {
+    const m = (series[r.metric as SignalMetric] ??= new Map()) as Map<string, number>;
+    m.set(String(r.date), Number(r.value));
+  }
+  let loadRatio: number | null = null;
+  if (workouts?.length) {
+    const minutes = (from: string) => workouts.filter((w) => String(w.local_start).slice(0, 10) >= from).reduce((a, w) => a + (Number(w.duration_min) || 0), 0);
+    const chronicWeek = minutes(addDays(today, -27)) / 4;
+    if (chronicWeek > 0) loadRatio = minutes(addDays(today, -6)) / chronicWeek;
+  }
+  const a = assessNight(series, today, { loadRatio });
+  return a && a.level === 'warning' ? { date: a.date, kind: a.kind, title: a.title, body: a.body } : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method === 'GET') {
@@ -195,6 +226,7 @@ Deno.serve(async (req) => {
 
     let stats: Record<string, unknown>;
     let message: string;
+    let alert: Awaited<ReturnType<typeof morningAlert>> = null;
     if (detected.kind === 'strong') {
       const parsed = parseStrongCsv(detected.text);
       if (!parsed.workouts.length) throw new HttpError(400, parsed.warnings.join('; ') || 'В CSV нет тренировок');
@@ -208,13 +240,20 @@ Deno.serve(async (req) => {
       const m = detected.batch.meta;
       stats = { ...res, from: m.firstDate, to: m.lastDate, records: m.records, sources: m.sources, ignored: m.ignored, skipped: m.skippedTypes, warnings: m.warnings };
       message = app ? appMessage(detected.batch, res) : `Сохранено: ${plural(res.daily, 'значение', 'значения', 'значений')}`;
+      if (app) {
+        try {
+          alert = await morningAlert(admin, userId, m.lastDate);
+        } catch (e) {
+          console.warn('morning alert failed', e);
+        }
+      }
     }
 
     await Promise.all([
       runId && admin.from('import_runs').update({ status: 'success', finished_at: new Date().toISOString(), stats }).eq('id', runId),
       admin.from('api_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', tok.id),
     ]);
-    return json({ ok: true, message, ...stats });
+    return json({ ok: true, message, ...stats, ...(alert ? { alert } : {}) });
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     const message = e instanceof Error ? e.message : String(e);

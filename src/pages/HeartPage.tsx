@@ -4,6 +4,7 @@ import { NoPeriodData, WithData, type PageCtx } from '../app/WithData.tsx';
 import { ChartCard } from '../components/charts/ChartCard.tsx';
 import { C, DOMAIN } from '../components/charts/palette.ts';
 import { TimeChart, legendFor, type SeriesSpec } from '../components/charts/TimeChart.tsx';
+import { BodySignals } from '../components/domain/BodySignals.tsx';
 import { MetricMini } from '../components/domain/charts.tsx';
 import { Card, CardTitle, StatusBadge } from '../components/ui/primitives.tsx';
 import { StatTile } from '../components/ui/StatTile.tsx';
@@ -41,6 +42,8 @@ function Heart({ data, range, prev }: PageCtx) {
         <StatTile label="Восстановление за 1 мин" value={fmt(data.latest('hr_recovery', to)?.value)} unit="уд/мин" foot="после тренировки, больше — лучше" />
         <StatTile label="Готовность в среднем" value={fmt(mean(readinessRows.map((r) => r.v)))} unit="/100" />
       </div>
+
+      <BodySignals data={data} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <BaselineChart data={data} from={from} to={to} metric="resting_hr" title="Пульс в покое" unit="уд/мин" better="down" />

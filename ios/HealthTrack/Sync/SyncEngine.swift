@@ -68,10 +68,12 @@ actor SyncEngine {
         guard !observing, HKHealthStore.isHealthDataAvailable(), Keychain.get("token") != nil,
               UserDefaults.standard.bool(forKey: "healthAuthorizationRequested") else { return }
         observing = true
+        // The overnight metrics arrive in the morning: they decide the morning alert.
         let triggers: [HKSampleType] = [
             HKQuantityType(.stepCount), HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate),
             HKQuantityType(.bodyMass), HKQuantityType(.dietaryEnergyConsumed), HKCategoryType(.sleepAnalysis),
-            HKObjectType.workoutType(),
+            HKObjectType.workoutType(), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.restingHeartRate),
+            HKQuantityType(.respiratoryRate), HKQuantityType(.appleSleepingWristTemperature),
         ]
         for type in triggers {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completion, error in
@@ -549,6 +551,10 @@ actor SyncEngine {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code), reply?.ok != false else {
             throw SyncError.server(reply?.message ?? reply?.error ?? "Сервер ответил \(code)")
+        }
+        if let alert = reply?.alert {
+            await log("сигнал организма: \(alert.title)")
+            await Notifier.post(alert)
         }
         return reply?.message ?? "Готово"
     }
