@@ -1,0 +1,15 @@
+# Never upload personal health data or secrets to Vercel
+public/local-data/
+/data/
+*.zip
+export.xml
+export_cda.xml
+*strong*.csv
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+/node_modules/
+/dist/
+.claude/

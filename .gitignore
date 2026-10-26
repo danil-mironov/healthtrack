@@ -33,3 +33,5 @@ tests/_scratch*
 
 # local tooling
 .claude/
+.vercel
+.env*

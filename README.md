@@ -58,11 +58,16 @@ npm run dev
    ```
 5. Скопируйте `.env.example` в `.env`. Укажите `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API; подойдёт и legacy anon key).
 6. Пропишите адреса для писем авторизации. В `supabase/config.toml` указаны `site_url` и `additional_redirect_urls` для `http://localhost:5173`. Добавьте свой домен и выполните `npx supabase config push`; остальные настройки в файле совпадают с настройками облачного проекта по умолчанию. То же можно сделать вручную: Authentication → URL Configuration.
-7. Соберите и опубликуйте фронтенд. Это статическое SPA, поэтому подойдёт Vercel (`vercel.json` уже есть), Netlify (`public/_redirects`) или любой хостинг статики:
+7. Соберите и опубликуйте фронтенд. Это статическое SPA, поэтому подойдёт Vercel (`vercel.json` уже есть), Netlify (`public/_redirects`) или любой хостинг статики. Для Vercel:
    ```bash
-   npm run build   # → dist/
+   npx vercel link
+   npx vercel env add VITE_SUPABASE_URL production
+   npx vercel env add VITE_SUPABASE_PUBLISHABLE_KEY production
+   npx vercel deploy --prod
    ```
+   `.vercelignore` не даёт загрузить на хостинг экспорты, CSV и `.env`-файлы. Адрес сайта добавьте в `site_url` и `additional_redirect_urls` в `supabase/config.toml`, затем выполните `npx supabase config push`. На бесплатном плане Hobby Vercel принимает деплои, только если автор последнего коммита привязан к вашему аккаунту (GitHub или email).
 8. Зарегистрируйтесь в приложении, загрузите полный экспорт Apple Health и CSV из Strong. Затем создайте API-токен в разделе «Источники» и настройте автовыгрузку.
+9. Закройте регистрацию. Это личный инстанс, поэтому в `config.toml` уже стоит `[auth] enable_signup = false`. Если разворачиваете с нуля, оставьте `true` до создания своего аккаунта, потом верните `false` и выполните `npx supabase config push`. Страница входа сама спрячет вкладку «Регистрация».
 
 ## Импорт с компьютера (CLI)
 

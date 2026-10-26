@@ -1,9 +1,9 @@
 import { HardDrive, Mail } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
 import { useSession } from '../app/session.tsx';
 import { Button, Card, Input, Label, Segmented } from '../components/ui/primitives.tsx';
-import { supabase, supabaseConfigured } from '../lib/supabase.ts';
+import { signupsOpen, supabase, supabaseConfigured } from '../lib/supabase.ts';
 
 type Tab = 'signin' | 'signup' | 'magic';
 
@@ -14,6 +14,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [canSignUp, setCanSignUp] = useState(true);
+
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    void signupsOpen().then((open) => {
+      setCanSignUp(open);
+      if (!open) setTab((t) => (t === 'signup' ? 'signin' : t));
+    });
+  }, []);
 
   if (ready && mode) return <Navigate to="/" replace />;
 
@@ -31,7 +40,10 @@ export default function LoginPage() {
         if (error) throw error;
         if (!data.session) setMessage({ tone: 'ok', text: 'Проверьте почту и подтвердите адрес, затем войдите.' });
       } else {
-        const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: { emailRedirectTo: window.location.origin, shouldCreateUser: canSignUp },
+        });
         if (error) throw error;
         setMessage({ tone: 'ok', text: 'Ссылка для входа отправлена на почту.' });
       }
@@ -63,9 +75,9 @@ export default function LoginPage() {
                     setMessage(null);
                   }}
                   options={[
-                    { value: 'signin', label: 'Вход' },
-                    { value: 'signup', label: 'Регистрация' },
-                    { value: 'magic', label: 'По ссылке' },
+                    { value: 'signin' as Tab, label: 'Вход' },
+                    ...(canSignUp ? [{ value: 'signup' as Tab, label: 'Регистрация' }] : []),
+                    { value: 'magic' as Tab, label: 'По ссылке' },
                   ]}
                 />
               </div>
@@ -93,6 +105,7 @@ export default function LoginPage() {
                     {message.text}
                   </p>
                 )}
+                {!canSignUp && <p className="text-xs text-muted">Регистрация новых пользователей закрыта — вход только для владельца.</p>}
                 <Button type="submit" variant="primary" className="w-full" loading={busy}>
                   {tab === 'magic' && <Mail className="size-4" />}
                   {tab === 'signin' ? 'Войти' : tab === 'signup' ? 'Создать аккаунт' : 'Отправить ссылку'}
