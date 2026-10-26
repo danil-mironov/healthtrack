@@ -65,7 +65,7 @@ npm run dev
    npx vercel env add VITE_SUPABASE_PUBLISHABLE_KEY production
    npx vercel deploy --prod
    ```
-   `.vercelignore` не даёт загрузить на хостинг экспорты, CSV и `.env`-файлы. Адрес сайта добавьте в `site_url` и `additional_redirect_urls` в `supabase/config.toml`, затем выполните `npx supabase config push`. На бесплатном плане Hobby Vercel принимает деплои, только если автор последнего коммита привязан к вашему аккаунту (GitHub или email).
+   Для автодеплоя подключите репозиторий: Settings → Git в проекте Vercel или `npx vercel git connect` (у приложения Vercel в GitHub должен быть доступ к репозиторию). После этого каждый push в `main` публикуется на продакшн, а остальные ветки получают превью-ссылки. `.vercelignore` не даёт загрузить на хостинг экспорты, CSV и `.env`-файлы. Адрес сайта добавьте в `site_url` и `additional_redirect_urls` в `supabase/config.toml`, затем выполните `npx supabase config push`. На бесплатном плане Hobby Vercel принимает деплои, только если автор последнего коммита привязан к вашему аккаунту (GitHub или email).
 8. Зарегистрируйтесь в приложении, загрузите полный экспорт Apple Health и CSV из Strong. Затем создайте API-токен в разделе «Источники» и настройте автовыгрузку.
 9. Закройте регистрацию. Это личный инстанс, поэтому в `config.toml` уже стоит `[auth] enable_signup = false`. Если разворачиваете с нуля, оставьте `true` до создания своего аккаунта, потом верните `false` и выполните `npx supabase config push`. Страница входа сама спрячет вкладку «Регистрация».
 
