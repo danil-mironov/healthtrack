@@ -347,8 +347,20 @@ function NativeSync() {
           <p className="text-xs text-muted">
             {status.historySyncedAt
               ? `Вся история загружена ${fmtDateTime(status.historySyncedAt)}.`
-              : 'Вся история загружается по месяцам; это нужно один раз, если в HealthTrack ещё нет полного экспорта.'}
+              : 'Вся история загружается по месяцам за несколько минут: держите приложение открытым, экран не погаснет. Если прервать, загрузка продолжится при следующем открытии.'}
           </p>
+          {status.log?.length ? (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-muted">Журнал синхронизации</summary>
+              <ul className="mt-2 space-y-1 font-mono text-[11px] text-ink-2">
+                {[...status.log].reverse().slice(0, 20).map((line, i) => (
+                  <li key={i} className="break-words">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
         </div>
       )}
       {error && <p className="mt-3 text-sm text-critical-ink">{error}</p>}

@@ -8,6 +8,8 @@ struct SyncStatus: Codable, Equatable {
     var lastMessage: String?
     var lastError: String?
     var historySyncedAt: Date?
+    /// Recent sync events, newest last.
+    var log: [String] = []
 }
 
 /// Sync state shown by the web app (Sources page) through the bridge.
@@ -35,7 +37,20 @@ final class StatusStore: ObservableObject {
         if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 
-    /// `{ connected, syncing, progress, lastSyncAt, …, version }` with ISO dates.
+    private static let logTime: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM HH:mm:ss"
+        return f
+    }()
+
+    func log(_ line: String) {
+        update { status in
+            status.log.append("\(Self.logTime.string(from: Date())) \(line)")
+            if status.log.count > 60 { status.log.removeFirst(status.log.count - 60) }
+        }
+    }
+
+    /// `{ connected, syncing, progress, lastSyncAt, …, log, version }` with ISO dates.
     func json() -> String {
         struct Out: Encodable {
             let status: SyncStatus

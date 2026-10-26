@@ -13,6 +13,8 @@ export interface NativeStatus {
   lastMessage?: string;
   lastError?: string;
   historySyncedAt?: string;
+  /** Recent sync events, newest last ("26.10 19:52:10 старт: вся история"). */
+  log?: string[];
   version: string;
 }
 
@@ -39,7 +41,12 @@ declare global {
 // checked in a browser.
 const mockNative = import.meta.env.DEV && typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mockNative') : null;
 if (mockNative !== null) {
-  let status: NativeStatus = { connected: mockNative === 'connected', syncing: false, version: 'dev' };
+  let status: NativeStatus = {
+    connected: mockNative === 'connected',
+    syncing: false,
+    version: 'dev',
+    log: ['26.10 19:43:01 старт: последние 2 дн.', '26.10 19:43:09 готово: Синхронизировано: 2 дня, 2 ночи сна'],
+  };
   const emit = (patch: Partial<NativeStatus> = {}) => {
     status = { ...status, ...patch };
     window.dispatchEvent(new CustomEvent('healthtrack-native', { detail: status }));

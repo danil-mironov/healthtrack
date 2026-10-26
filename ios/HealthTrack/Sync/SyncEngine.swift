@@ -24,6 +24,13 @@ actor SyncEngine {
     enum Mode {
         case recent(days: Int)
         case history
+
+        var label: String {
+            switch self {
+            case .recent(let days): "последние \(days) дн."
+            case .history: "вся история"
+            }
+        }
     }
 
     enum Reason {
@@ -32,6 +39,9 @@ actor SyncEngine {
 
     private let store = HKHealthStore()
     private var running = false
+    private var runningSince: Date?
+    /// A request made while another sync runs: it starts right after, nothing is lost.
+    private var pending: Mode?
     private var observing = false
     private var lastRecentSync: Date?
     private var sourceCache: [HKSampleType: Set<HKSource>] = [:]
@@ -86,11 +96,30 @@ actor SyncEngine {
 
     // MARK: - Sync
 
+    /// Where an interrupted history upload continues (the app was closed or the phone locked).
+    private static let historyCursorKey = "historyCursor"
+
+    nonisolated static var historyInterrupted: Bool {
+        UserDefaults.standard.object(forKey: historyCursorKey) != nil
+    }
+
     @discardableResult
     func sync(_ mode: Mode, reason: Reason) async -> Bool {
         guard HKHealthStore.isHealthDataAvailable(), let token = Keychain.get("token"), let ingest = AppConfig.ingestURL,
               UserDefaults.standard.bool(forKey: "healthAuthorizationRequested") else { return false }
-        guard !running else { return false }
+        if running {
+            if let since = runningSince, Date().timeIntervalSince(since) > 15 * 60 {
+                // HealthKit or the network never answered: do not block syncs forever.
+                await log("предыдущая синхронизация не завершилась за 15 мин — запускаю заново")
+                running = false
+            } else {
+                if [.manual, .connect, .strong].contains(reason) {
+                    if case .history = mode { pending = .history } else if pending == nil { pending = mode }
+                    await log("в очереди: \(mode.label)")
+                }
+                return false
+            }
+        }
         // Several observers fire together and the app is foregrounded often: one sync is enough.
         if case .recent = mode, [.health, .unlock, .foreground, .refresh].contains(reason),
            let last = lastRecentSync, Date().timeIntervalSince(last) < 600 {
@@ -99,14 +128,21 @@ actor SyncEngine {
         guard await MainActor.run(body: { UIApplication.shared.isProtectedDataAvailable }) else { return false }
 
         running = true
+        runningSince = Date()
         let task = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "HealthTrack sync") }
         await setStatus {
             $0.syncing = true
             $0.progress = "Синхронизация…"
         }
+        await log("старт: \(mode.label)")
         defer {
             running = false
+            runningSince = nil
             Task { @MainActor in UIApplication.shared.endBackgroundTask(task) }
+            if let next = pending {
+                pending = nil
+                Task { await SyncEngine.shared.sync(next, reason: .manual) }
+            }
         }
 
         do {
@@ -119,18 +155,7 @@ actor SyncEngine {
                 message = try await syncRange(from: from, to: today, token: token, ingest: ingest)
                 lastRecentSync = Date()
             case .history:
-                let first = Self.calendar.startOfDay(for: try await earliestDate() ?? today)
-                var chunk = first
-                while chunk <= today {
-                    let end = min(Self.calendar.date(byAdding: .day, value: 29, to: chunk)!, today)
-                    let label = "История: \(Self.dayKey(chunk)) — \(Self.dayKey(end))"
-                    await setStatus { $0.progress = label }
-                    _ = try await syncRange(from: chunk, to: end, token: token, ingest: ingest)
-                    chunk = Self.calendar.date(byAdding: .day, value: 1, to: end)!
-                }
-                lastRecentSync = Date()
-                message = "История загружена с \(Self.dayKey(first))"
-                await setStatus { $0.historySyncedAt = Date() }
+                message = try await syncHistory(until: today, token: token, ingest: ingest)
             }
             await setStatus {
                 $0.syncing = false
@@ -139,6 +164,7 @@ actor SyncEngine {
                 $0.lastMessage = message
                 $0.lastError = nil
             }
+            await log("готово: \(message)")
             return true
         } catch {
             let text = Self.describe(error)
@@ -147,8 +173,37 @@ actor SyncEngine {
                 $0.progress = nil
                 $0.lastError = text
             }
+            await log("ошибка: \(text)")
             return false
         }
+    }
+
+    /// The whole store in 30-day chunks. The screen stays on meanwhile; if the app is closed or
+    /// the phone locks, the next launch continues from the chunk that was not sent yet.
+    private func syncHistory(until today: Date, token: String, ingest: URL) async throws -> String {
+        let first = Self.calendar.startOfDay(for: try await earliestDate() ?? today)
+        let saved = UserDefaults.standard.object(forKey: Self.historyCursorKey) as? Date
+        var chunk = max(saved ?? first, first)
+        if saved != nil { await log("продолжаю историю с \(Self.dayKey(chunk))") }
+        await MainActor.run { UIApplication.shared.isIdleTimerDisabled = true }
+        defer { Task { @MainActor in UIApplication.shared.isIdleTimerDisabled = false } }
+        var days = 0
+        while chunk <= today {
+            let end = min(Self.calendar.date(byAdding: .day, value: 29, to: chunk)!, today)
+            let label = "История: \(Self.dayKey(chunk)) — \(Self.dayKey(end))"
+            await setStatus { $0.progress = label }
+            let started = Date()
+            UserDefaults.standard.set(chunk, forKey: Self.historyCursorKey)
+            let reply = try await syncRange(from: chunk, to: end, token: token, ingest: ingest)
+            days += (Self.calendar.dateComponents([.day], from: chunk, to: end).day ?? 0) + 1
+            await log("\(Self.dayKey(chunk))…\(Self.dayKey(end)) за \(Int(Date().timeIntervalSince(started))) с: \(reply)")
+            chunk = Self.calendar.date(byAdding: .day, value: 1, to: end)!
+            UserDefaults.standard.set(chunk, forKey: Self.historyCursorKey)
+        }
+        UserDefaults.standard.removeObject(forKey: Self.historyCursorKey)
+        lastRecentSync = Date()
+        await setStatus { $0.historySyncedAt = Date() }
+        return "История загружена с \(Self.dayKey(first)) (\(days) дн.)"
     }
 
     private func syncRange(from: Date, to: Date, token: String, ingest: URL) async throws -> String {
@@ -193,7 +248,7 @@ actor SyncEngine {
         } catch let error as HKError where error.code == .errorDatabaseInaccessible {
             throw error
         } catch let error as HKError {
-            print("HealthTrack: skipped \(what): \(error.localizedDescription)")
+            await log("пропущено \(what): \(error.localizedDescription)")
         }
     }
 
@@ -493,6 +548,12 @@ actor SyncEngine {
 
     private func setStatus(_ change: @escaping @Sendable (inout SyncStatus) -> Void) async {
         await MainActor.run { StatusStore.shared.update(change) }
+    }
+
+    /// A line in the sync log shown on the Sources page.
+    private func log(_ line: String) async {
+        print("HealthTrack:", line)
+        await MainActor.run { StatusStore.shared.log(line) }
     }
 
     private nonisolated static let dayFormatter: DateFormatter = {

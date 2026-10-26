@@ -14,6 +14,12 @@ struct HealthTrackApp: App {
             ShellView()
                 .environmentObject(status)
                 .onOpenURL { url in
+                    // healthtrack://sync, healthtrack://sync?history — for automations and debugging
+                    if url.scheme == "healthtrack" {
+                        let history = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "history" } == true
+                        Task { await SyncEngine.shared.sync(history ? .history : .recent(days: 7), reason: .manual) }
+                        return
+                    }
                     Task { importMessage = await StrongImport.upload(fileAt: url) }
                 }
                 .alert(
@@ -28,7 +34,9 @@ struct HealthTrackApp: App {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                Task { await SyncEngine.shared.sync(.recent(days: 7), reason: .foreground) }
+                // An interrupted history upload continues; otherwise refresh the last week.
+                let resume = SyncEngine.historyInterrupted
+                Task { await SyncEngine.shared.sync(resume ? .history : .recent(days: 7), reason: resume ? .manual : .foreground) }
             case .background:
                 BackgroundRefresh.schedule()
             default:
