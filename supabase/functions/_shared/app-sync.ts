@@ -10,7 +10,7 @@
 // Every sync re-sends a window of complete local days (`range`): the server upserts them, so a
 // repeated or overlapping sync changes nothing.
 
-import { DailyAggregator } from './aggregate.ts';
+import { DailyAggregator, round } from './aggregate.ts';
 import { METRIC_BY_KEY } from './metrics.ts';
 import { buildSleepNights, type SleepSegment, type SleepStage } from './sleep.ts';
 import { acceptsFood, acceptsMetric, countIgnored, isStrongSource, restrictedApp } from './source-policy.ts';
@@ -88,12 +88,14 @@ export function normalizeAppPayload(p: AppPayload): NormalizedBatch {
     }
     if (!DAY.test(row.date) || !inRange(row.date) || !finite(row.value)) continue;
     meta.records++;
+    // HealthKit statistics are raw doubles; store them like the export does
+    const r = (v: unknown) => (finite(v) ? round(v, def.decimals + 2) : null);
     daily.set(`${def.key}|${row.date}`, {
       date: row.date,
       metric: def.key,
-      value: row.value,
-      min: numOrNull(row.min),
-      max: numOrNull(row.max),
+      value: r(row.value)!,
+      min: r(row.min),
+      max: r(row.max),
       samples: numOrNull(row.samples),
       source: str(row.source) ?? 'HealthKit',
     });

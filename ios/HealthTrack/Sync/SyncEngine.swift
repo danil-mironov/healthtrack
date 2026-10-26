@@ -125,10 +125,14 @@ actor SyncEngine {
            let last = lastRecentSync, Date().timeIntervalSince(last) < 600 {
             return true
         }
-        guard await MainActor.run(body: { UIApplication.shared.isProtectedDataAvailable }) else { return false }
-
+        // Claim the engine before the first await: the actor lets other calls in while we wait.
         running = true
         runningSince = Date()
+        guard await MainActor.run(body: { UIApplication.shared.isProtectedDataAvailable }) else {
+            running = false
+            runningSince = nil
+            return false
+        }
         let task = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "HealthTrack sync") }
         await setStatus {
             $0.syncing = true
@@ -233,8 +237,10 @@ actor SyncEngine {
         try await tolerant("workouts") { payload.workouts = try await workouts(from, end) }
         try await tolerant("food") { payload.food = try await foodDiary(from, end) }
         try await tolerant("rings") { payload.rings = try await rings(from, to) }
+        // Rings before the watch have no stand goal and zero hours: not a measurement.
         payload.daily += payload.rings.compactMap { ring in
-            ring.standHours.map { DailyRow(metric: "stand_hours", date: ring.date, value: $0, source: "Activity") }
+            guard let hours = ring.standHours, hours > 0 || (ring.standGoal ?? 0) > 0 else { return nil }
+            return DailyRow(metric: "stand_hours", date: ring.date, value: hours, source: "Activity")
         }
         payload.profile = try? await profile()
         return try await upload(payload, token: token, ingest: ingest)
@@ -514,7 +520,10 @@ actor SyncEngine {
     }
 
     private func earliestDate() async throws -> Date? {
-        let types: [HKSampleType] = [HKQuantityType(.stepCount), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKCategoryType(.sleepAnalysis)]
+        let types: [HKSampleType] = [
+            HKQuantityType(.stepCount), HKQuantityType(.heartRate), HKQuantityType(.bodyMass), HKCategoryType(.sleepAnalysis),
+            HKObjectType.workoutType(),
+        ]
         var earliest: Date?
         for type in types {
             if let first = try await store.samples(type, predicate: nil, limit: 1).first?.startDate {

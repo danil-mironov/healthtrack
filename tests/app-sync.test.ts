@@ -56,7 +56,7 @@ describe('iPhone app payload', () => {
     const b = normalizeAppPayload({
       ...base,
       daily: [
-        { date: '2026-10-24', metric: 'steps', value: 12345, source: 'HealthKit' },
+        { date: '2026-10-24', metric: 'steps', value: 12344.999999, source: 'HealthKit' },
         { date: '2026-10-25', metric: 'heart_rate', value: 68, min: 48, max: 162 },
         { date: '2026-10-23', metric: 'steps', value: 1 }, // outside the window
         { date: '2026-10-24', metric: 'bogus', value: 1 },
