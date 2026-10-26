@@ -35,3 +35,8 @@ tests/_scratch*
 .claude/
 .vercel
 .env*
+
+# iOS app build output and per-user Xcode state
+/ios/build/
+xcuserdata/
+*.xcuserstate

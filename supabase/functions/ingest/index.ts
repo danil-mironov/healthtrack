@@ -4,26 +4,26 @@
 //   Authorization: Bearer ht_…   (or X-API-Key: ht_…) — personal token from the web app
 //
 // Accepted bodies (auto-detected):
-//   * HealthTrack iOS shortcut (text):       "HEALTHTRACK/1" + blocks of Health samples
+//   * HealthTrack iPhone app:                { format: "healthtrack.app.v1", range, daily, samples, … }
 //   * Strong CSV export:                     text/csv, multipart file, or ?format=strong
 //   * Simple JSON for scripts:               { days: [{ date, steps, weight, sleep_hours, … }] }
 //   * Health Auto Export REST API JSON (v2): { data: { metrics: [...], workouts: [...] } }
 //   * HealthTrack CLI batches:               { format: "healthtrack.batch.v1", batch: {…} }
 //
-// Every response carries a short Russian `message` the shortcut shows as a notification.
+// Every response carries a short Russian `message` the app shows to the user.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { isAppPayload, normalizeAppPayload } from '../_shared/app-sync.ts';
 import { isHaePayload, normalizeHae } from '../_shared/hae.ts';
 import { persistBatch, persistStrong, type DbLike, type PersistResult } from '../_shared/persist.ts';
 import { isShortcutPayload, normalizeShortcut } from '../_shared/shortcut.ts';
-import { isShortcutText, parseShortcutText, type ShortcutSync } from '../_shared/shortcut-text.ts';
 import { parseStrongCsv } from '../_shared/strong.ts';
 import { isValidTimeZone } from '../_shared/time.ts';
 import { emptyMeta, type NormalizedBatch } from '../_shared/types.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-api-key, content-type, x-client-info, apikey',
+  'Access-Control-Allow-Headers': 'authorization, x-api-key, content-type, x-client-info, apikey, x-healthtrack-client',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
@@ -78,14 +78,12 @@ async function readText(req: Request): Promise<string> {
 
 type Detected =
   | { kind: 'strong'; text: string }
-  | { kind: 'sync'; text: string }
   | { kind: 'batch'; source: string; batch: NormalizedBatch };
 
 async function detect(req: Request, url: URL): Promise<Detected> {
   const format = (url.searchParams.get('format') ?? '').toLowerCase();
-  // Shortcuts may label a text body as a file of any type, so look at the content itself.
+  // Files shared from other apps may arrive with any content type: look at the content itself.
   const text = await readText(req);
-  if (isShortcutText(text)) return { kind: 'sync', text };
   if (format === 'strong' || /exercise name|упражнение/i.test(text.slice(0, 500))) return { kind: 'strong', text };
 
   // deno-lint-ignore no-explicit-any
@@ -93,7 +91,14 @@ async function detect(req: Request, url: URL): Promise<Detected> {
   try {
     body = JSON.parse(text);
   } catch {
-    throw new HttpError(400, 'Неизвестный формат: ожидались данные Быстрой команды HealthTrack, CSV из Strong или JSON');
+    throw new HttpError(400, 'Неизвестный формат: ожидались данные приложения HealthTrack, CSV из Strong или JSON');
+  }
+  if (isAppPayload(body)) {
+    try {
+      return { kind: 'batch', source: 'ios_app', batch: normalizeAppPayload(body) };
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
   }
   if (body?.format === 'healthtrack.batch.v1' && body.batch) {
     const b = body.batch as Partial<NormalizedBatch>;
@@ -134,63 +139,26 @@ async function userTimeZone(admin: SupabaseClient, userId: string): Promise<stri
   return tz && isValidTimeZone(tz) ? tz : 'UTC';
 }
 
-/**
- * Strong sessions arrive as CSV without heart rate or calories. Once the phone sends the watch
- * samples of those hours, fill them in for workouts inside the shortcut's window.
- */
-async function fillWorkoutStats(admin: SupabaseClient, userId: string, sync: ShortcutSync): Promise<number> {
-  if (!sync.since) return 0;
-  const { data, error } = await admin
-    .from('workouts')
-    .select('id, start_at, end_at, tz_offset_min, avg_hr, active_kcal, metadata')
-    .eq('user_id', userId)
-    .gte('start_at', new Date(sync.since.ms).toISOString())
-    .lte('start_at', new Date(sync.now?.ms ?? Date.now()).toISOString())
-    .or('avg_hr.is.null,active_kcal.is.null');
-  if (error) throw new Error(`workouts: ${error.message}`);
-  let filled = 0;
-  for (const w of data ?? []) {
-    if (!w.end_at) continue;
-    const stats = sync.workoutStats(Date.parse(w.start_at), Date.parse(w.end_at), w.tz_offset_min ?? 0);
-    const patch: Record<string, unknown> = {};
-    const metadata = { ...(w.metadata ?? {}) };
-    if (w.avg_hr === null && stats.avg_hr !== null) {
-      Object.assign(patch, { avg_hr: stats.avg_hr, min_hr: stats.min_hr, max_hr: stats.max_hr });
-      metadata.hr_derived = true;
-    }
-    if (w.active_kcal === null && stats.active_kcal !== null) {
-      patch.active_kcal = stats.active_kcal;
-      metadata.kcal_derived = true;
-    }
-    if (!Object.keys(patch).length) continue;
-    const { error: upErr } = await admin.from('workouts').update({ ...patch, metadata }).eq('id', w.id).eq('user_id', userId);
-    if (upErr) throw new Error(`workouts: ${upErr.message}`);
-    filled++;
-  }
-  return filled;
-}
-
 const plural = (n: number, one: string, few: string, many: string) => {
   const m10 = n % 10;
   const m100 = n % 100;
   return `${n} ${m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many}`;
 };
 
-function syncMessage(sync: ShortcutSync, saved: PersistResult, filled: number): string {
-  const days = new Set(sync.batch.daily.map((d) => d.date)).size;
-  if (!days && !saved.sleep && !saved.food) return 'Новых данных нет';
+function appMessage(batch: NormalizedBatch, saved: PersistResult): string {
+  const days = new Set(batch.daily.map((d) => d.date)).size;
+  if (!days && !saved.sleep && !saved.workouts && !saved.food) return 'Новых данных нет';
   const parts = [plural(days, 'день', 'дня', 'дней')];
   if (saved.sleep) parts.push(plural(saved.sleep, 'ночь сна', 'ночи сна', 'ночей сна'));
-  if (saved.food) parts.push(plural(saved.food, 'приём пищи', 'приёма пищи', 'приёмов пищи'));
-  if (filled) parts.push(`пульс и калории для ${plural(filled, 'тренировки', 'тренировок', 'тренировок')}`);
-  const warn = sync.batch.meta.warnings.length ? '. Есть предупреждения — см. «Источники»' : '';
-  return `Синхронизировано: ${parts.join(', ')}${warn}`;
+  if (saved.workouts) parts.push(plural(saved.workouts, 'тренировка', 'тренировки', 'тренировок'));
+  if (saved.food) parts.push(plural(saved.food, 'запись питания', 'записи питания', 'записей питания'));
+  return `Синхронизировано: ${parts.join(', ')}`;
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method === 'GET') {
-    return json({ ok: true, service: 'healthtrack-ingest', formats: ['healthtrack-shortcut', 'strong-csv', 'json-days', 'health-auto-export', 'healthtrack.batch.v1'] });
+    return json({ ok: true, service: 'healthtrack-ingest', formats: ['healthtrack.app.v1', 'strong-csv', 'json-days', 'health-auto-export', 'healthtrack.batch.v1'] });
   }
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
@@ -216,10 +184,11 @@ Deno.serve(async (req) => {
   let runId: string | null = null;
   try {
     const detected = await detect(req, url);
-    const source = detected.kind === 'strong' ? 'strong_csv' : detected.kind === 'sync' ? 'shortcut' : detected.source;
+    const source = detected.kind === 'strong' ? 'strong_csv' : detected.source;
+    const fromApp = source === 'ios_app' || /^ios/i.test(req.headers.get('x-healthtrack-client') ?? '');
     const { data: run } = await admin
       .from('import_runs')
-      .insert({ user_id: userId, source, method: detected.kind === 'batch' && source === 'cli' ? 'cli' : 'webhook' })
+      .insert({ user_id: userId, source, method: source === 'cli' ? 'cli' : fromApp ? 'app' : 'webhook' })
       .select('id')
       .single();
     runId = run?.id ?? null;
@@ -233,30 +202,12 @@ Deno.serve(async (req) => {
       const res = await persistStrong(admin as unknown as DbLike, userId, parsed.workouts, tz);
       stats = { ...res, warnings: parsed.warnings, from: parsed.workouts[0].local_start.slice(0, 10), to: parsed.workouts.at(-1)!.local_start.slice(0, 10) };
       message = `Strong: ${plural(res.workouts, 'тренировка', 'тренировки', 'тренировок')}, ${plural(res.sets, 'подход', 'подхода', 'подходов')}`;
-    } else if (detected.kind === 'sync') {
-      const sync = parseShortcutText(detected.text, { timeZone: await userTimeZone(admin, userId) });
-      const res = await persistBatch(admin as unknown as DbLike, userId, sync.batch);
-      const filled = await fillWorkoutStats(admin, userId, sync);
-      const m = sync.batch.meta;
-      stats = {
-        ...res,
-        workouts_filled: filled,
-        from: m.firstDate,
-        to: m.lastDate,
-        since: sync.since ? new Date(sync.since.ms).toISOString() : null,
-        records: m.records,
-        sources: m.sources,
-        blocks: sync.blocks,
-        ignored: m.ignored,
-        skipped: m.skippedTypes,
-        warnings: m.warnings,
-      };
-      message = syncMessage(sync, res, filled);
     } else {
-      const res = await persistBatch(admin as unknown as DbLike, userId, detected.batch);
+      const app = detected.source === 'ios_app';
+      const res = await persistBatch(admin as unknown as DbLike, userId, detected.batch, undefined, { replaceFoodDays: app });
       const m = detected.batch.meta;
-      stats = { ...res, from: m.firstDate, to: m.lastDate, records: m.records, ignored: m.ignored, skipped: m.skippedTypes, warnings: m.warnings };
-      message = `Сохранено: ${plural(res.daily, 'значение', 'значения', 'значений')}`;
+      stats = { ...res, from: m.firstDate, to: m.lastDate, records: m.records, sources: m.sources, ignored: m.ignored, skipped: m.skippedTypes, warnings: m.warnings };
+      message = app ? appMessage(detected.batch, res) : `Сохранено: ${plural(res.daily, 'значение', 'значения', 'значений')}`;
     }
 
     await Promise.all([

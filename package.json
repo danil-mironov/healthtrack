@@ -18,8 +18,7 @@
     "import:apple-health": "node scripts/import-apple-health.ts",
     "import:strong": "node scripts/import-strong.ts",
     "db:push": "supabase db push",
-    "functions:deploy": "supabase functions deploy ingest && supabase functions deploy ai-coach",
-    "build:shortcuts": "node scripts/build-shortcuts.ts"
+    "functions:deploy": "supabase functions deploy ingest && supabase functions deploy ai-coach"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",

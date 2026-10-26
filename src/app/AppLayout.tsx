@@ -20,9 +20,10 @@ import {
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { PERIODS, type PeriodKey } from '../lib/analytics/period.ts';
+import { useNativeSyncEffect } from '../lib/native.ts';
 import { cn } from '../lib/utils.ts';
 import { Segmented } from '../components/ui/primitives.tsx';
-import { usePeriod, useTheme, type ThemePref } from './hooks.ts';
+import { useInvalidateData, usePeriod, useTheme, type ThemePref } from './hooks.ts';
 import { useSession } from './session.tsx';
 
 export const NAV = [
@@ -132,6 +133,8 @@ export function PageHeader({ title, sub, period = true, right }: { title: string
 export function AppLayout() {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  // Inside the iPhone app: show freshly synced Health data without a reload.
+  useNativeSyncEffect(useInvalidateData());
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 hidden h-dvh flex-col justify-between border-r border-line bg-surface px-3 py-5 lg:flex">

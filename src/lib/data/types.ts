@@ -71,7 +71,7 @@ export interface JournalEntry {
 export interface ImportRun {
   id: string;
   source: string;
-  method: 'upload' | 'webhook' | 'cli';
+  method: 'upload' | 'webhook' | 'cli' | 'app';
   status: 'running' | 'success' | 'error';
   started_at: string;
   finished_at: string | null;

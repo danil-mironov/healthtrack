@@ -36,8 +36,27 @@ function chunks<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
+function chunksByDay<T extends { date: string }>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  for (const row of [...arr].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (cur.length >= size && cur[cur.length - 1].date !== row.date) {
+      out.push(cur);
+      cur = [];
+    }
+    cur.push(row);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 function check(error: DbError | null, what: string): void {
   if (error) throw new Error(`${what}: ${error.message}`);
+}
+
+export interface PersistOptions {
+  /** The batch holds complete days of the food diary: entries missing from it are deleted. */
+  replaceFoodDays?: boolean;
 }
 
 export async function persistBatch(
@@ -45,6 +64,7 @@ export async function persistBatch(
   userId: string,
   batch: NormalizedBatch,
   onProgress?: (p: PersistProgress) => void,
+  options: PersistOptions = {},
 ): Promise<PersistResult> {
   const withUser = <T extends object>(rows: T[]) => rows.map((r) => ({ ...r, user_id: userId }));
   const plan: { step: string; table: string; rows: object[]; conflict: string; size: number }[] = [
@@ -62,10 +82,10 @@ export async function persistBatch(
       onProgress?.({ step: p.step, done, total });
     }
   }
-  // Food goes through an RPC: meal totals from the shortcut and single foods from the export
-  // must not both stay for the same day (see migrations/…_food_meal_totals.sql).
-  for (const part of chunks(batch.food, 500)) {
-    const { error } = await db.rpc('upsert_food', { p_rows: part, p_user_id: userId });
+  // Food goes through an RPC that can replace whole days (migrations/…_food_replace_days.sql).
+  // Chunks are cut on day boundaries, so a day is never replaced from half of its entries.
+  for (const part of chunksByDay(batch.food, 500)) {
+    const { error } = await db.rpc('upsert_food', { p_rows: part, p_user_id: userId, p_replace_days: options.replaceFoodDays ?? false });
     check(error, 'food_entries');
     done += part.length;
     onProgress?.({ step: 'Питание', done, total });
