@@ -227,7 +227,7 @@ function TodayCard({ data }: { data: PageCtx['data'] }) {
   const steps = data.value('steps', data.today);
   return (
     <Card>
-      <CardTitle sub={ring ? (ringDate === data.today ? 'Сегодня' : 'Вчера') : undefined}>Активность</CardTitle>
+      <CardTitle sub={ring ? `${ringDate === data.today ? 'Сегодня' : 'Вчера'}${ring.estimated ? ' · по данным часов' : ''}` : undefined}>Активность</CardTitle>
       {ring && ring.move_goal ? (
         <div className="flex items-center gap-5">
           <Rings

@@ -33,17 +33,39 @@ export function stageFromHk(value: string | undefined): SleepStage | null {
   return (['in_bed', 'unspecified', 'awake', 'core', 'deep', 'rem'] as SleepStage[])[n] ?? null;
 }
 
-/** Health Auto Export stage names: "Core", "Deep", "REM", "Awake", "In Bed", "Asleep", "Unspecified". */
+const LABEL_STAGE: Record<string, SleepStage> = {
+  inbed: 'in_bed',
+  впостели: 'in_bed',
+  вкровати: 'in_bed',
+  core: 'core',
+  light: 'core',
+  asleepcore: 'core',
+  базовый: 'core',
+  основной: 'core',
+  deep: 'deep',
+  asleepdeep: 'deep',
+  глубокий: 'deep',
+  rem: 'rem',
+  asleeprem: 'rem',
+  быстрый: 'rem',
+  awake: 'awake',
+  бодрствование: 'awake',
+  asleep: 'unspecified',
+  unspecified: 'unspecified',
+  asleepunspecified: 'unspecified',
+  всостояниисна: 'unspecified',
+  сон: 'unspecified',
+  неуказано: 'unspecified',
+};
+
+/**
+ * Stage names of Health Auto Export ("Core", "In Bed", "Asleep"…) and of iOS Shortcuts, which
+ * prints them in the phone's language ("Базовый", "В постели", "В состоянии сна"…).
+ */
 export function stageFromLabel(value: string | undefined): SleepStage | null {
   if (!value) return null;
-  const v = value.toLowerCase().replace(/\s+/g, '');
-  if (v === 'inbed') return 'in_bed';
-  if (v === 'core' || v === 'light') return 'core';
-  if (v === 'deep') return 'deep';
-  if (v === 'rem') return 'rem';
-  if (v === 'awake') return 'awake';
-  if (v === 'asleep' || v === 'unspecified' || v === 'asleepunspecified') return 'unspecified';
-  return stageFromHk(value);
+  const v = value.toLowerCase().replace(/[\s\u00a0().-]+/g, '');
+  return LABEL_STAGE[v] ?? stageFromHk(value);
 }
 
 const ASLEEP: ReadonlySet<SleepStage> = new Set(['unspecified', 'core', 'deep', 'rem']);

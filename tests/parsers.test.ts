@@ -101,10 +101,11 @@ describe('Apple Health export parser', () => {
 
     // 1150 from the watch + only the phone sample the watch did not cover (500)
     expect(daily(b, 'steps', '2026-09-01')?.value).toBe(1650);
+    // the scales' weigh-ins only: FatSecret's 69 kg at 07:00 is ignored
     expect(daily(b, 'weight', '2026-09-01')).toMatchObject({ value: 70.4, min: 70.4, max: 71.2 });
     expect(daily(b, 'body_fat', '2026-09-01')?.value).toBe(24.5);
-    // official ring values win over raw samples
-    expect(daily(b, 'active_energy', '2026-09-01')?.value).toBe(512.5);
+    // official ring values win over raw samples, minus Strong's estimate the watch did not cover
+    expect(daily(b, 'active_energy', '2026-09-01')?.value).toBe(492.5);
     expect(daily(b, 'exercise_min', '2026-09-01')?.value).toBe(45);
     expect(daily(b, 'stand_hours', '2026-09-01')?.value).toBe(9);
     expect(daily(b, 'heart_rate', '2026-09-01')).toMatchObject({ value: 120, min: 100, max: 140 });
@@ -139,13 +140,14 @@ describe('Apple Health export parser', () => {
       local_start: '2026-09-01 18:05:10',
       activity_type: 'strength',
       name: 'Push Day',
-      active_kcal: 250,
+      active_kcal: 338, // measured by the watch during the session, not Strong's estimate of 250
       duration_min: 72.5,
       avg_hr: 120, // derived from watch samples during the session
       max_hr: 140,
       indoor: true,
     });
-    expect(strong.metadata).toMatchObject({ hr_derived: true });
+    expect(strong.metadata).toMatchObject({ hr_derived: true, kcal_derived: true });
+    expect(b.meta.ignored).toEqual({ 'FatSecret: BodyMass': 1, 'Strong: ActiveEnergyBurned': 1 });
     expect(run).toMatchObject({
       source: 'apple_health',
       activity_type: 'running',

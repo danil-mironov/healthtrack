@@ -5,6 +5,7 @@
 import { DailyAggregator, type DedupeMode } from './aggregate.ts';
 import { resolveMetric, METRIC_BY_KEY, type MetricDef } from './metrics.ts';
 import { buildSleepNights, stageFromLabel, type SleepSegment } from './sleep.ts';
+import { acceptsMetric, countIgnored } from './source-policy.ts';
 import { parseTs, toIso } from './time.ts';
 import { emptyMeta, type NormalizedBatch, type SleepNightRow, type WorkoutRow } from './types.ts';
 import { convertUnit } from './units.ts';
@@ -74,6 +75,10 @@ export function normalizeHae(payload: Json, opts: HaeOptions = {}): NormalizedBa
       for (const p of points) {
         if (p.source) sources.add(String(p.source));
         meta.records++;
+        if (p.source && !acceptsMetric(String(p.source), null)) {
+          countIgnored(meta.ignored, String(p.source), 'sleep');
+          continue;
+        }
         if (p.startDate && p.endDate && p.value !== undefined) {
           const s = parseTs(String(p.startDate));
           const e = parseTs(String(p.endDate));
@@ -93,6 +98,10 @@ export function normalizeHae(payload: Json, opts: HaeOptions = {}): NormalizedBa
         if (!ts) continue;
         meta.records++;
         const src = String(p.source ?? 'Health Auto Export');
+        if (!acceptsMetric(src, 'bp_systolic')) {
+          countIgnored(meta.ignored, src, 'blood_pressure');
+          continue;
+        }
         const sys = numOrNull(p.systolic);
         const dia = numOrNull(p.diastolic);
         if (sys !== null) agg.addDiscrete(METRIC_BY_KEY.get('bp_systolic')!, ts.date, ts.ms, sys, src);
@@ -114,6 +123,10 @@ export function normalizeHae(payload: Json, opts: HaeOptions = {}): NormalizedBa
       meta.records++;
       const src = String(p.source ?? 'Health Auto Export');
       for (const s of src.split('|')) sources.add(s.trim());
+      if (!acceptsMetric(src, def.key)) {
+        countIgnored(meta.ignored, src, def.key);
+        continue;
+      }
       dates.push(ts.date);
       const units = p.units ?? metric.units;
       if (def.key === 'heart_rate' && (p.Avg !== undefined || p.avg !== undefined)) {

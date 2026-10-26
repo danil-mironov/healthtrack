@@ -109,6 +109,8 @@ export interface ImportMeta {
   metrics: Record<string, number>;
   /** HealthKit types we saw but do not import. */
   skippedTypes: Record<string, number>;
+  /** Records dropped by the source policy, e.g. { "Strong: active_energy": 524 } (see source-policy.ts). */
+  ignored: Record<string, number>;
   warnings: string[];
 }
 
@@ -123,7 +125,7 @@ export interface NormalizedBatch {
 }
 
 export function emptyMeta(): ImportMeta {
-  return { records: 0, sources: [], metrics: {}, skippedTypes: {}, warnings: [] };
+  return { records: 0, sources: [], metrics: {}, skippedTypes: {}, ignored: {}, warnings: [] };
 }
 
 export function normalizeMeal(raw: string | null | undefined): string | null {

@@ -1,0 +1,61 @@
+-- Food diary rows arrive in two granularities:
+--   * single foods with names — the Apple Health export (external_id = HKExternalUUID…);
+--   * meal totals — the iOS shortcut. Shortcuts cannot read food names, so it sends one row per
+--     meal with external_id 'meal:<time>'.
+-- A day keeps one granularity per source, so nothing is counted twice: foods replace the meal
+-- totals of their day, and meal totals never land on a day that already has foods. Meal totals of
+-- a day are rewritten on every sync, so a food deleted in the app disappears from the total too.
+
+create or replace function public.upsert_food(p_rows jsonb, p_user_id uuid default null)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_user uuid := private.resolve_user(p_user_id);
+  n integer;
+begin
+  delete from public.food_entries f
+  using (
+    select distinct r.source, r.date
+    from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) as r(source text, date date)
+  ) d
+  where f.user_id = v_user and f.source = d.source and f.date = d.date and f.external_id like 'meal:%';
+
+  insert into public.food_entries as f (
+    user_id, source, external_id, date, eaten_at, meal, food_name, kcal, protein_g, fat_g, carbs_g,
+    fiber_g, sugar_g, saturated_fat_g, sodium_mg, cholesterol_mg
+  )
+  select v_user, r.source, r.external_id, r.date, r.eaten_at, r.meal, r.food_name, r.kcal, r.protein_g,
+         r.fat_g, r.carbs_g, r.fiber_g, r.sugar_g, r.saturated_fat_g, r.sodium_mg, r.cholesterol_mg
+  from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) as r(
+    source text, external_id text, date date, eaten_at timestamptz, meal text, food_name text,
+    kcal real, protein_g real, fat_g real, carbs_g real, fiber_g real, sugar_g real,
+    saturated_fat_g real, sodium_mg real, cholesterol_mg real
+  )
+  where r.external_id not like 'meal:%'
+     or not exists (
+       select 1 from public.food_entries e
+       where e.user_id = v_user and e.source = r.source and e.date = r.date and e.external_id not like 'meal:%'
+     )
+  on conflict (user_id, source, external_id) do update set
+    date = excluded.date,
+    eaten_at = excluded.eaten_at,
+    meal = excluded.meal,
+    food_name = excluded.food_name,
+    kcal = excluded.kcal,
+    protein_g = excluded.protein_g,
+    fat_g = excluded.fat_g,
+    carbs_g = excluded.carbs_g,
+    fiber_g = excluded.fiber_g,
+    sugar_g = excluded.sugar_g,
+    saturated_fat_g = excluded.saturated_fat_g,
+    sodium_mg = excluded.sodium_mg,
+    cholesterol_mg = excluded.cholesterol_mg;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+revoke execute on function public.upsert_food(jsonb, uuid) from public, anon;
+grant execute on function public.upsert_food(jsonb, uuid) to authenticated, service_role;

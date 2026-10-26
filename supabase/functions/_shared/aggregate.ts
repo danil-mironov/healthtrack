@@ -135,6 +135,47 @@ export class DailyAggregator {
     this.overrides.set(`${row.metric}|${row.date}`, row);
   }
 
+  /** Merged time intervals covered by samples of a cumulative metric on a day. */
+  coverage(metric: string, date: string): Interval[] {
+    const b = this.cum.get(metric)?.get(date);
+    return b ? mergeIntervals(b.starts.map((s, i) => [s, b.ends[i]] as Interval)) : [];
+  }
+
+  /**
+   * De-duplicated total of a cumulative metric within [fromMs, toMs], e.g. the energy the watch
+   * measured during a workout logged by an app that does not measure it. Samples are clipped to
+   * the window in proportion to their overlap. `dates` are the day keys to look in. `coverage` is
+   * the share of the window covered by samples: a watch that was not worn leaves gaps.
+   */
+  windowTotal(metric: string, dates: string[], fromMs: number, toMs: number): { value: number; coverage: number } | null {
+    const byDate = this.cum.get(metric);
+    if (!byDate || toMs <= fromMs) return null;
+    const clip: CumBucket = { starts: [], ends: [], values: [], ranks: [], sources: [] };
+    for (const date of new Set(dates)) {
+      const b = byDate.get(date);
+      if (!b) continue;
+      for (let i = 0; i < b.values.length; i++) {
+        const s = b.starts[i];
+        const e = b.ends[i];
+        let value: number;
+        if (e > s) {
+          const overlap = Math.min(e, toMs) - Math.max(s, fromMs);
+          if (overlap <= 0) continue;
+          value = (b.values[i] * overlap) / (e - s);
+        } else if (s >= fromMs && s <= toMs) value = b.values[i];
+        else continue;
+        clip.starts.push(Math.max(s, fromMs));
+        clip.ends.push(Math.min(Math.max(e, s), toMs));
+        clip.values.push(value);
+        clip.ranks.push(b.ranks[i]);
+        clip.sources.push(b.sources[i]);
+      }
+    }
+    if (!clip.values.length) return null;
+    const covered = mergeIntervals(clip.starts.map((s, i) => [s, clip.ends[i]] as Interval)).reduce((a, [s, e]) => a + (e - s), 0);
+    return { value: intervalDedupe(clip), coverage: covered / (toMs - fromMs) };
+  }
+
   result(): DailyMetricRow[] {
     const out = new Map<string, DailyMetricRow>();
     for (const [key, byDate] of this.cum) {

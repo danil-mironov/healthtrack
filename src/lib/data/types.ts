@@ -56,7 +56,8 @@ export interface StrengthSet {
 
 export type FoodEntry = FoodEntryRow;
 export type SleepNight = SleepNightRow;
-export type ActivityRing = ActivityRingRow;
+/** `estimated`: rebuilt from daily metrics for days the shortcut synced (it cannot read rings). */
+export type ActivityRing = ActivityRingRow & { estimated?: boolean };
 
 export interface JournalEntry {
   date: string;

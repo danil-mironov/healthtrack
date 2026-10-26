@@ -51,10 +51,8 @@ export async function persistBatch(
     { step: 'Дневные показатели', table: 'daily_metrics', rows: withUser(batch.daily), conflict: 'user_id,metric,date', size: 1000 },
     { step: 'Сон', table: 'sleep_nights', rows: withUser(batch.sleep), conflict: 'user_id,date', size: 500 },
     { step: 'Кольца активности', table: 'activity_rings', rows: withUser(batch.rings), conflict: 'user_id,date', size: 500 },
-    { step: 'Питание', table: 'food_entries', rows: withUser(batch.food), conflict: 'user_id,source,external_id', size: 500 },
   ];
-  const total =
-    plan.reduce((a, p) => a + p.rows.length, 0) + batch.workouts.length;
+  const total = plan.reduce((a, p) => a + p.rows.length, 0) + batch.food.length + batch.workouts.length;
   let done = 0;
   for (const p of plan) {
     for (const part of chunks(p.rows, p.size)) {
@@ -63,6 +61,14 @@ export async function persistBatch(
       done += part.length;
       onProgress?.({ step: p.step, done, total });
     }
+  }
+  // Food goes through an RPC: meal totals from the shortcut and single foods from the export
+  // must not both stay for the same day (see migrations/…_food_meal_totals.sql).
+  for (const part of chunks(batch.food, 500)) {
+    const { error } = await db.rpc('upsert_food', { p_rows: part, p_user_id: userId });
+    check(error, 'food_entries');
+    done += part.length;
+    onProgress?.({ step: 'Питание', done, total });
   }
   for (const part of chunks(batch.workouts, 200)) {
     const { error } = await db.rpc('upsert_workouts', { p_rows: part, p_user_id: userId });

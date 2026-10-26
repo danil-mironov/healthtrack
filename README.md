@@ -1,6 +1,6 @@
 # HealthTrack
 
-Личная платформа аналитики здоровья на **Supabase**. Apple Health, Apple Fitness, FatSecret, умные весы и Strong собираются в одном дашборде с трендами, корреляциями и рекомендациями. Данные приходят автоматически.
+Личная платформа аналитики здоровья на **Supabase**. Apple Health, Apple Fitness, FatSecret, умные весы и Strong собираются в одном дашборде с трендами, корреляциями и рекомендациями. Данные приходят автоматически через собственные Быстрые команды iOS, без сторонних приложений.
 
 - **Обзор**: готовность к нагрузке (HRV и пульс покоя относительно личной нормы, сон, вчерашняя нагрузка), кольца Apple Fitness, ключевые показатели с динамикой к прошлой неделе, главные рекомендации.
 - **Активность**: шаги со скользящим средним, активные калории, минуты по нормам ВОЗ, годовой календарь, профиль по дням недели, процент закрытых колец, дневной свет.
@@ -16,15 +16,15 @@
 ## Откуда берутся данные
 
 ```
-FatSecret (КБЖУ, продукты) ─┐
+FatSecret (питание) ────────┐
 Весы OKOK (вес, % жира) ────┤
-Strong (время, калории) ────┼──► Apple Health ──► Health Auto Export ──► Edge Function `ingest` ──► Postgres
-Apple Watch / Fitness ──────┘        │              (каждые 1–3 часа)          ▲
-                                     └──► export.zip (полная история) ──► браузер (Web Worker)
-Strong CSV (подходы, веса, повторы) ──► Команда «Поделиться» iOS / загрузка файла ──┘
+Apple Watch / iPhone ───────┼──► Apple Health ──► команда «HealthTrack» ──► Edge Function `ingest` ──► Postgres
+                            │        │            (по расписанию)                 ▲
+                            │        └──► export.zip (полная история) ──► браузер (Web Worker)
+Strong CSV (подходы, веса) ──► команда «HealthTrack Strong» («Поделиться») ────────┘
 ```
 
-FatSecret, весы и Strong уже пишут данные в Apple Health, поэтому один автоматический мост «Apple Health → HealthTrack» покрывает почти всё. В Apple Health не попадают только подходы и веса из Strong: их отправляет команда iOS из меню «Поделиться» в Strong, повторная отправка ничего не дублирует. Пошаговая настройка описана в [docs/automation.md](docs/automation.md).
+FatSecret, весы и часы пишут данные в Apple Health, поэтому один мост «Apple Health → HealthTrack» покрывает почти всё. Мост — подписанная Быстрая команда (`public/shortcuts/`, собирается `npm run build:shortcuts`): по расписанию она отправляет замеры за последние дни, а сервер убирает дубли iPhone и Watch. Подходы и веса из Strong отправляет вторая команда из меню «Поделиться». Из FatSecret берётся только питание, из Strong — только тренировки. Пошаговая настройка описана в [docs/automation.md](docs/automation.md).
 
 ## Быстрый старт (локально, без Supabase)
 
@@ -66,7 +66,7 @@ npm run dev
    npx vercel deploy --prod
    ```
    Для автодеплоя подключите репозиторий: Settings → Git в проекте Vercel или `npx vercel git connect` (у приложения Vercel в GitHub должен быть доступ к репозиторию). После этого каждый push в `main` публикуется на продакшн, а остальные ветки получают превью-ссылки. `.vercelignore` не даёт загрузить на хостинг экспорты, CSV и `.env`-файлы. Адрес сайта добавьте в `site_url` и `additional_redirect_urls` в `supabase/config.toml`, затем выполните `npx supabase config push`. На бесплатном плане Hobby Vercel принимает деплои, только если автор последнего коммита привязан к вашему аккаунту (GitHub или email).
-8. Зарегистрируйтесь в приложении, загрузите полный экспорт Apple Health и CSV из Strong. Затем создайте API-токен в разделе «Источники» и настройте автовыгрузку.
+8. Зарегистрируйтесь в приложении, загрузите полный экспорт Apple Health и CSV из Strong. Затем создайте API-токен в разделе «Источники» и установите Быстрые команды. Если разворачиваете свой проект, пересоберите их со своим адресом: `npm run build:shortcuts` (нужен macOS).
 9. Закройте регистрацию. Это личный инстанс, поэтому в `config.toml` уже стоит `[auth] enable_signup = false`. Если разворачиваете с нуля, оставьте `true` до создания своего аккаунта, потом верните `false` и выполните `npx supabase config push`. Страница входа сама спрячет вкладку «Регистрация».
 
 ## Импорт с компьютера (CLI)
@@ -82,7 +82,7 @@ npm run import:strong -- ~/Downloads/strong.csv
 
 - **Фронтенд**: Vite, React 19, TypeScript, Tailwind CSS 4, Recharts, TanStack Query. Палитра графиков проверена на различимость при дальтонизме; есть светлая и тёмная тема, у каждого графика есть табличный вид.
 - **Backend**: Supabase. Postgres с RLS, RPC для слияния данных, Edge Functions `ingest` (вебхук автоматизаций) и `ai-coach` (Claude).
-- **Общее ядро** `supabase/functions/_shared/`: парсеры Apple Health XML, Health Auto Export, Strong CSV и iOS Shortcuts, дедупликация и сборка ночей сна. Один и тот же код работает в браузере, в Node CLI и в Deno (Edge Functions).
+- **Общее ядро** `supabase/functions/_shared/`: парсеры Apple Health XML, данных Быстрой команды, Strong CSV и Health Auto Export, правила источников, дедупликация и сборка ночей сна. Один и тот же код работает в браузере, в Node CLI и в Deno (Edge Functions).
 
 Подробности (модель данных, дедупликация iPhone и Watch, слияние тренировок, безопасность) описаны в [docs/architecture.md](docs/architecture.md).
 
@@ -94,6 +94,7 @@ npm test                  # парсеры, аналитика, SQL-миграц
 npm run typecheck
 npm run check:functions   # deno check для Edge Functions
 npm run build
+npm run build:shortcuts   # пересобрать и подписать Быстрые команды (macOS)
 ```
 
 ```
@@ -107,7 +108,8 @@ src/
 supabase/
   migrations/     схема, RLS, RPC
   functions/      ingest, ai-coach и общее ядро _shared
-scripts/          CLI-импорт
+scripts/          CLI-импорт, сборка Быстрых команд
+public/shortcuts/ подписанные Быстрые команды
 tests/            vitest (+ синтетические фикстуры)
 ```
 

@@ -149,6 +149,7 @@ export class HealthData {
     this.sleep = [...raw.sleep].sort((a, b) => a.date.localeCompare(b.date));
     for (const s of this.sleep) this.sleepByDate.set(s.date, s);
     for (const r of raw.rings) this.rings.set(r.date, r);
+    this.estimateRings();
     this.food = [...raw.food].sort((a, b) => (a.eaten_at ?? a.date).localeCompare(b.eaten_at ?? b.date));
     for (const f of this.food) {
       let arr = this.foodByDate.get(f.date);
@@ -273,6 +274,31 @@ export class HealthData {
       if (j.mood !== null) this.setVirtual('mood', j.date, j.mood);
       if (j.energy !== null) this.setVirtual('energy_level', j.date, j.energy);
       if (j.stress !== null) this.setVirtual('stress', j.date, j.stress);
+    }
+  }
+
+  /**
+   * Rings come only with the full Apple Health export; the iOS shortcut sends the same quantities
+   * (active energy, exercise minutes, stand hours). Days after the last exported ring get a ring
+   * built from them, with the goals of that last ring.
+   */
+  private estimateRings(): void {
+    let last: ActivityRing | null = null;
+    for (const r of this.rings.values()) if (r.move_goal && (!last || r.date > last.date)) last = r;
+    const move = this.daily.get('active_energy');
+    if (!last || !move) return;
+    for (const [date, point] of move) {
+      if (date <= last.date || this.rings.has(date)) continue;
+      this.rings.set(date, {
+        date,
+        move_kcal: point.value,
+        move_goal: last.move_goal,
+        exercise_min: this.daily.get('exercise_min')?.get(date)?.value ?? null,
+        exercise_goal: last.exercise_goal,
+        stand_hours: this.daily.get('stand_hours')?.get(date)?.value ?? null,
+        stand_goal: last.stand_goal,
+        estimated: true,
+      });
     }
   }
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Apple, Check, Copy, Dumbbell, FileArchive, KeyRound, Scale, Smartphone, Terminal, Trash2, Upload, Utensils, Watch } from 'lucide-react';
+import { Apple, Check, Clock, Copy, Download, Dumbbell, FileArchive, KeyRound, Scale, Share2, Smartphone, Terminal, Trash2, Upload, Utensils, Watch } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { dayNum } from '@shared/time.ts';
 import { PageHeader } from '../app/AppLayout.tsx';
@@ -42,14 +42,14 @@ function SourceStatus({ data }: { data: HealthData }) {
   const lastOf = (metric: string) => data.dates(metric).at(-1) ?? null;
   const lastFood = data.food.at(-1)?.date ?? lastOf('calories_in');
   const strong = data.workouts.filter((w) => w.source === 'strong');
-  const ringDates = [...data.rings.keys()].sort();
+  const ringDates = [...data.rings.values()].filter((r) => !r.estimated).map((r) => r.date).sort();
   const sources: { icon: ReactNode; name: string; how: string; last: string | null; stat: string; okDays?: number }[] = [
     { icon: <Smartphone className="size-5" />, name: 'Apple Health', how: 'шаги, дистанция, пульс, сон, мобильность', last: lastOf('steps'), stat: `${data.dates('steps').length} дн. шагов` },
     { icon: <Watch className="size-5" />, name: 'Apple Watch', how: 'HRV, пульс покоя, VO₂ max, стадии сна', last: lastOf('hrv') ?? data.sleep.at(-1)?.date ?? null, stat: `${data.sleep.length} ночей сна` },
-    { icon: <Apple className="size-5" />, name: 'Apple Fitness', how: 'кольца и тренировки с часов', last: ringDates.at(-1) ?? null, stat: `${ringDates.length} дн. колец` },
-    { icon: <Utensils className="size-5" />, name: 'FatSecret', how: 'через Apple Health: КБЖУ и продукты', last: lastFood, stat: `${data.food.length} записей` },
+    { icon: <Apple className="size-5" />, name: 'Apple Fitness', how: 'кольца и тренировки с часов — из полного экспорта', last: ringDates.at(-1) ?? null, stat: `${ringDates.length} дн. колец`, okDays: 30 },
+    { icon: <Utensils className="size-5" />, name: 'FatSecret', how: 'через Apple Health: только питание — КБЖУ и приёмы пищи', last: lastFood, stat: `${data.food.length} записей` },
     { icon: <Scale className="size-5" />, name: 'Умные весы', how: 'через Apple Health (OKOK и др.): вес, % жира', last: lastOf('weight'), stat: `${data.dates('weight').length} взвешиваний`, okDays: 7 },
-    { icon: <Dumbbell className="size-5" />, name: 'Strong', how: 'CSV-экспорт: подходы, веса, повторы', last: strong.at(-1)?.date ?? null, stat: `${strong.length} тренировок, ${fmt(data.sets.length)} подходов`, okDays: 7 },
+    { icon: <Dumbbell className="size-5" />, name: 'Strong', how: 'только тренировки: упражнения, подходы, веса', last: strong.at(-1)?.date ?? null, stat: `${strong.length} тренировок, ${fmt(data.sets.length)} подходов`, okDays: 7 },
   ];
   return (
     <section>
@@ -220,6 +220,18 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
+function InstallLink({ file, children }: { file: string; children: ReactNode }) {
+  return (
+    <a
+      href={`/shortcuts/${encodeURIComponent(file)}.shortcut`}
+      download={`${file}.shortcut`}
+      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-white transition-colors hover:opacity-90"
+    >
+      <Download className="size-4" /> {children}
+    </a>
+  );
+}
+
 function Automation() {
   const { mode } = useSession();
   if (mode !== 'supabase' || !ingestUrl) {
@@ -228,7 +240,7 @@ function Automation() {
         <h2 className="mb-3 text-lg font-semibold">Автоматическая выгрузка</h2>
         <Card>
           <p className="text-sm text-muted">
-            Автоматизация работает через Supabase: данные с iPhone отправляются в Edge Function <code>ingest</code>. В локальном режиме доступна только ручная загрузка файлов.
+            Автоматизация работает через Supabase: Быстрая команда на iPhone отправляет данные в Edge Function <code>ingest</code>. В локальном режиме доступна только ручная загрузка файлов.
           </p>
         </Card>
       </section>
@@ -238,99 +250,85 @@ function Automation() {
     <section>
       <h2 className="mb-1 text-lg font-semibold">Автоматическая выгрузка</h2>
       <p className="mb-3 max-w-3xl text-sm text-muted">
-        FatSecret, весы OKOK, Strong и Apple Watch пишут данные в Apple Health — поэтому достаточно одного моста «Apple Health → HealthTrack». Подходы и веса из Strong в Apple Health не попадают, их отправляет быстрая команда «Поделиться».
+        Без сторонних приложений: Быстрая команда HealthTrack читает «Здоровье» на iPhone и отправляет данные на ваш сервер, вторая команда отправляет тренировки из Strong. Повторная отправка ничего не дублирует.
       </p>
       <div className="grid gap-4 xl:grid-cols-2">
         <Tokens />
         <Card>
-          <CardTitle sub="Сначала разрешите приложениям писать в «Здоровье»">Подготовка источников</CardTitle>
+          <CardTitle sub="Каждое приложение даёт только то, в чём оно источник правды">Что берём из каждого источника</CardTitle>
           <ul className="space-y-3 text-[13px] text-ink-2">
             <li>
-              <span className="font-medium text-ink">FatSecret</span> — Профиль → Настройки → Apple Health: включите запись питания и веса.
+              <span className="font-medium text-ink">Apple Watch и iPhone</span> — шаги, калории, упражнения, пульс, HRV, сон, мобильность. Часы приоритетнее телефона, дубли убираются.
             </li>
             <li>
-              <span className="font-medium text-ink">Весы (OKOK International и др.)</span> — Настройки приложения → Apple Health: разрешите вес, ИМТ, % жира, безжировую массу.
+              <span className="font-medium text-ink">Весы (OKOK и др.)</span> — вес, % жира, безжировая масса, ИМТ. В настройках приложения весов разрешите запись в «Здоровье».
             </li>
             <li>
-              <span className="font-medium text-ink">Strong</span> — Настройки → Apple Health: включите запись тренировок (калории и время попадут в «Здоровье»).
+              <span className="font-medium text-ink">FatSecret</span> — только питание: калории, БЖУ, приёмы пищи. Вес из FatSecret не учитывается.
             </li>
             <li>
-              <span className="font-medium text-ink">Apple Watch / Fitness</span> — всё пишется автоматически.
+              <span className="font-medium text-ink">Strong</span> — только тренировки: упражнения, подходы, веса. Его оценка калорий не учитывается — калории и пульс тренировки берутся с Apple Watch.
             </li>
           </ul>
         </Card>
 
         <Card className="xl:col-span-2">
-          <CardTitle sub="Рекомендуемый способ: приложение отправляет данные из «Здоровья» по расписанию">1. Health Auto Export → HealthTrack</CardTitle>
+          <CardTitle sub="Основной способ: по расписанию, без приложений из App Store">1. Команда «HealthTrack»</CardTitle>
           <ol className="space-y-3 text-[13px] text-ink-2">
             <Step n={1}>
-              Установите <span className="font-medium text-ink">Health Auto Export – JSON+CSV</span> из App Store (автоматизации доступны в Premium) и выдайте доступ ко всем данным «Здоровья».
+              Создайте токен в карточке «API-токены». Откройте эту страницу на iPhone и нажмите
+              <div className="mt-2">
+                <InstallLink file="HealthTrack">Установить команду HealthTrack</InstallLink>
+              </div>
+              <p className="mt-1.5 text-xs text-muted">Файл откроется в «Командах». Если Safari его просто скачал — откройте «Файлы» → «Загрузки» → HealthTrack.</p>
             </Step>
             <Step n={2}>
-              Automations → «+» → <span className="font-medium text-ink">REST API</span>. URL:
+              При добавлении «Команды» спросят адрес сервера (уже подставлен) и токен — вставьте свой <code>ht_…</code>. Адрес на всякий случай:
               <div className="mt-1.5 max-w-xl">
                 <CopyField value={ingestUrl} />
               </div>
             </Step>
             <Step n={3}>
-              Headers → Add Header: <code className="text-ink">Authorization</code> = <code className="text-ink">Bearer ht_…</code> (ваш токен слева).
+              Запустите команду один раз вручную и разрешите доступ к «Здоровью» («Включить все»). Итог придёт уведомлением, запись появится в истории импорта ниже.
             </Step>
             <Step n={4}>
-              Data Type: <b>Health Metrics</b>, выберите все нужные метрики (шаги, калории, пульс, HRV, сон, вес, % жира, БЖУ…). Export Format: <b>JSON</b>, Export Version: <b>Version 2</b>, Summarize Data: <b>On</b>, Time Grouping: <b>Days</b>.
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                <Clock className="size-3.5" /> Расписание:
+              </span>{' '}
+              «Команды» → «Автоматизация» → «+» → «Время суток», например 9:00 и ещё одну на 21:00 → «Запускать сразу» → «HealthTrack». На заблокированном iPhone iOS не даёт читать «Здоровье», поэтому выбирайте время, когда телефон обычно в руках. Пропуск не страшен: каждый запуск отправляет два прошлых дня и сегодняшний.
             </Step>
             <Step n={5}>
-              Date Range: <b>Previous 7 Days</b> — каждая выгрузка целиком перезаписывает последние 7 дней, поэтому нет ни дублей, ни потерь. Sync Cadence: раз в 1–3 часа, Batch Requests: <b>On</b>.
+              Если iOS сообщит, что в действии «Найти образцы здоровья» не выбран тип, нажмите на тип в этом действии и выберите его из списка: какой нужен, видно по имени результата («Шаги», «Пульс»…).
             </Step>
-            <Step n={6}>
-              Создайте вторую автоматизацию с Data Type: <b>Workouts</b> (тот же URL и заголовок, Version 2, Previous 7 Days) — тренировки с часов и сводки Strong.
-            </Step>
-            <Step n={7}>Добавьте виджет Health Auto Export на экран «Домой» — так iOS чаще разрешает фоновую выгрузку. Проверить можно кнопкой «Run Now»: запись появится в истории импорта ниже.</Step>
           </ol>
+          <p className="mt-4 rounded-xl bg-surface-2 p-3 text-xs text-ink-2">
+            Ограничения «Команд»: они не читают тренировки с часов, названия продуктов и кольца Apple Fitness. Кольца HealthTrack строит сам по калориям, минутам упражнений и часам с разминкой; приёмы пищи приходят суммами за завтрак, обед, ужин и перекус. Тренировки с часов и названия продуктов добавит полный экспорт «Здоровья» — загружайте его время от времени, дубли не появятся.
+          </p>
         </Card>
 
         <Card>
-          <CardTitle sub="Подходы, веса и повторы — одним нажатием">2. Strong → HealthTrack (Команды iOS)</CardTitle>
+          <CardTitle sub="Упражнения, подходы и веса — из меню «Поделиться»">2. Команда «HealthTrack Strong»</CardTitle>
           <ol className="space-y-3 text-[13px] text-ink-2">
-            <Step n={1}>Откройте «Команды» → «+» → назовите «HealthTrack: Strong». В настройках команды включите «Показывать в меню „Поделиться“», типы входных данных — «Файлы».</Step>
-            <Step n={2}>
-              Добавьте действие «Получить содержимое URL»: URL
-              <div className="mt-1.5">
-                <CopyField value={`${ingestUrl}?format=strong`} />
-              </div>
-              Метод <b>POST</b>, заголовок <code>Authorization</code> = <code>Bearer ht_…</code>, тело запроса — <b>Файл</b> → «Ввод команды».
+            <Step n={1}>
+              <InstallLink file="HealthTrack Strong">Установить команду для Strong</InstallLink>
+              <p className="mt-1.5 text-xs text-muted">При добавлении введите тот же адрес и токен.</p>
             </Step>
-            <Step n={3}>Добавьте «Показать уведомление» с результатом.</Step>
-            <Step n={4}>В Strong: Профиль → ⚙︎ → «Экспорт данных» → в меню «Поделиться» выберите «HealthTrack: Strong». Можно отправлять всю историю — подходы каждой тренировки заменяются, а не дублируются.</Step>
+            <Step n={2}>
+              <span className="inline-flex items-center gap-1.5">
+                <Share2 className="size-3.5" /> После тренировки: Strong → Профиль → ⚙︎ → «Экспорт данных» → «Поделиться» → «HealthTrack Strong».
+              </span>
+            </Step>
+            <Step n={3}>Можно отправлять всю историю — подходы каждой тренировки заменяются, а не дублируются. Пульс и калории тренировки появятся после ближайшего запуска команды HealthTrack.</Step>
           </ol>
         </Card>
 
         <Card>
-          <CardTitle sub="Бесплатная альтернатива Health Auto Export">3. Команды iOS по расписанию</CardTitle>
-          <div className="space-y-3 text-[13px] text-ink-2">
-            <p>
-              «Команды» → «Автоматизация» → «Время суток» (например, 23:50, «Запускать сразу»). В команде соберите показатели через «Найти образцы здоровья» (группировка «по дням»), сложите их в «Словарь» и отправьте «Получить содержимое URL» методом POST с телом JSON и тем же заголовком <code>Authorization</code> на URL:
-            </p>
-            <CopyField value={ingestUrl} />
-            <p>Формат тела (ключи — названия показателей, значения в кг, км, ккал, минутах; сон — в часах):</p>
-            <pre className="overflow-x-auto rounded-xl bg-surface-2 p-3 text-[12px] text-ink">{`{
-  "days": [{
-    "date": "2026-10-26",
-    "steps": 12345,
-    "active_energy": 640,
-    "weight": 72.4,
-    "resting_hr": 58,
-    "sleep_hours": 7.4
-  }]
-}`}</pre>
-          </div>
-        </Card>
-
-        <Card className="xl:col-span-2">
           <CardTitle sub="Для полной истории или выгрузки с компьютера">
             <span className="inline-flex items-center gap-2">
-              <Terminal className="size-4" /> 4. CLI
+              <Terminal className="size-4" /> 3. Полный экспорт и CLI
             </span>
           </CardTitle>
+          <p className="mb-3 text-[13px] text-ink-2">Полный экспорт «Здоровья» загружается выше, в «Загрузить файлы». С компьютера то же самое делает CLI:</p>
           <pre className="overflow-x-auto rounded-xl bg-surface-2 p-3 text-[12px] leading-relaxed text-ink">{`export HEALTHTRACK_INGEST_URL=${ingestUrl}
 export HEALTHTRACK_TOKEN=ht_…
 npm run import:apple-health -- ~/Downloads/export.zip
@@ -412,11 +410,17 @@ function Tokens() {
 const SOURCE_LABEL: Record<string, string> = {
   apple_health_export: 'Экспорт Apple Health',
   health_auto_export: 'Health Auto Export',
-  shortcut: 'Команды iOS',
+  shortcut: 'Команда HealthTrack',
+  json: 'JSON',
   strong_csv: 'Strong CSV',
   batch_json: 'JSON из CLI',
   cli: 'CLI',
 };
+
+function runWarnings(stats: unknown): string[] {
+  const w = stats && typeof stats === 'object' ? (stats as { warnings?: unknown }).warnings : null;
+  return Array.isArray(w) ? w.slice(0, 3).map(String) : [];
+}
 
 function ImportHistory() {
   const store = useStore();
@@ -438,6 +442,11 @@ function ImportHistory() {
                     {r.stats && typeof r.stats === 'object' && 'from' in r.stats && r.stats.from ? ` · данные ${fmtDate(String(r.stats.from))} — ${fmtDate(String(r.stats.to))}` : ''}
                   </div>
                   {r.error && <div className="text-xs text-critical-ink">{r.error}</div>}
+                  {runWarnings(r.stats).map((w) => (
+                    <div key={w} className="text-xs text-warning-ink">
+                      {w}
+                    </div>
+                  ))}
                 </div>
                 <StatusBadge tone={r.status === 'success' ? 'good' : r.status === 'error' ? 'critical' : 'info'}>
                   {r.status === 'success' ? 'успешно' : r.status === 'error' ? 'ошибка' : 'в процессе'}

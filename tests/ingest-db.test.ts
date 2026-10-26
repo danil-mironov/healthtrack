@@ -9,6 +9,7 @@ import { readAppleHealthExport } from '../supabase/functions/_shared/apple-healt
 import { normalizeHae } from '../supabase/functions/_shared/hae.ts';
 import { persistBatch, persistStrong, type DbLike } from '../supabase/functions/_shared/persist.ts';
 import { normalizeShortcut } from '../supabase/functions/_shared/shortcut.ts';
+import { parseShortcutText } from '../supabase/functions/_shared/shortcut-text.ts';
 import { parseStrongCsv } from '../supabase/functions/_shared/strong.ts';
 import { createTestDb, createUser } from './helpers/db.ts';
 
@@ -111,8 +112,8 @@ describe('ingest pipeline against the real schema', () => {
        group by w.id order by w.start_at`,
       [USER],
     );
-    // "Push Day" exists once: energy from Apple Health, sets from the CSV
-    expect(rows[0]).toEqual({ name: 'Push Day', source: 'strong', active_kcal: 250, sets: 5 });
+    // "Push Day" exists once: energy measured by the watch, sets from the CSV
+    expect(rows[0]).toEqual({ name: 'Push Day', source: 'strong', active_kcal: 338, sets: 5 });
     expect(rows).toHaveLength(3);
     // importing the same CSV again changes nothing
     await persistStrong(postgrestLike(db), USER, parsed.workouts, 'Europe/Moscow');
@@ -128,7 +129,7 @@ describe('ingest pipeline against the real schema', () => {
       sleep: [],
       rings: [],
       food: [],
-      meta: { records: 0, sources: [], metrics: {}, skippedTypes: {}, warnings: [] },
+      meta: { records: 0, sources: [], metrics: {}, skippedTypes: {}, ignored: {}, warnings: [] },
       workouts: [
         {
           start_at: '2026-09-10T16:00:00.000Z',
@@ -194,6 +195,55 @@ describe('ingest pipeline against the real schema', () => {
     const s = await db.query<{ asleep_min: number }>(`select asleep_min from public.sleep_nights where user_id = $1 and date = '2026-09-05'`, [USER]);
     expect(w.rows[0].value).toBe(70.1);
     expect(s.rows[0].asleep_min).toBe(435);
+  });
+
+  it('keeps either meal totals from the shortcut or single foods from the export per day', async () => {
+    const sync = (kcal: number[], day = '2026-09-10') =>
+      parseShortcutText(
+        [
+          'HEALTHTRACK/1',
+          `since: ${day} 00:00:00 +0300`,
+          '#calories_in start',
+          ...kcal.map((_, i) => `${day} ${i ? '13' : '08'}:00:00 +0300`),
+          '#calories_in value',
+          ...kcal.map(String),
+          '#calories_in unit',
+          ...kcal.map(() => 'kcal'),
+          '#calories_in source',
+          ...kcal.map(() => 'fatsecret'),
+        ].join('\n'),
+      ).batch;
+    const rows = async (day = '2026-09-10') =>
+      (
+        await db.query<{ external_id: string; meal: string; kcal: number }>(
+          `select external_id, meal, kcal from public.food_entries where user_id = $1 and date = $2 order by eaten_at, external_id`,
+          [USER, day],
+        )
+      ).rows;
+    const db_ = postgrestLike(db);
+
+    await persistBatch(db_, USER, sync([400]));
+    expect(await rows()).toEqual([{ external_id: 'meal:2026-09-10T05:00:00.000Z', meal: 'breakfast', kcal: 400 }]);
+    // the next sync rewrites the day: breakfast edited, lunch added
+    await persistBatch(db_, USER, sync([450, 600]));
+    expect((await rows()).map((r) => [r.meal, r.kcal])).toEqual([
+      ['breakfast', 450],
+      ['lunch', 600],
+    ]);
+
+    // a full export brings single foods: they replace the meal totals of that day
+    const food = (id: string, kcal: number) => ({
+      source: 'fatsecret', external_id: id, date: '2026-09-10', eaten_at: '2026-09-10T05:00:00.000Z', meal: 'breakfast', food_name: id,
+      kcal, protein_g: null, fat_g: null, carbs_g: null, fiber_g: null, sugar_g: null, saturated_fat_g: null, sodium_mg: null, cholesterol_mg: null,
+    });
+    const exportBatch = { daily: [], sleep: [], workouts: [], rings: [], food: [food('A', 300), food('B', 150)], meta: normalizeShortcut({ days: [] }).meta };
+    await persistBatch(db_, USER, exportBatch);
+    expect((await rows()).map((r) => r.external_id)).toEqual(['A', 'B']);
+    // and later syncs no longer add totals to that day, but do to the next one
+    await persistBatch(db_, USER, sync([450, 600]));
+    await persistBatch(db_, USER, sync([700], '2026-09-11'));
+    expect((await rows()).map((r) => r.external_id)).toEqual(['A', 'B']);
+    expect(await rows('2026-09-11')).toEqual([{ external_id: 'meal:2026-09-11T05:00:00.000Z', meal: 'breakfast', kcal: 700 }]);
   });
 
   it('rejects rows with unknown columns like PostgREST does', async () => {

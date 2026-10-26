@@ -3,10 +3,11 @@
 // Runs in a browser Web Worker and in Node (scripts/import-apple-health.ts).
 
 import { SaxesParser } from 'saxes';
-import { DailyAggregator } from './aggregate.ts';
+import { coveredLength, DailyAggregator } from './aggregate.ts';
 import { HK_MINDFUL, HK_SLEEP, HK_STAND_HOUR, METRIC_BY_HK, METRIC_BY_KEY } from './metrics.ts';
 import { buildSleepNights, stageFromHk, type SleepSegment } from './sleep.ts';
-import { parseTs, toIso } from './time.ts';
+import { acceptsFood, acceptsHkRecord, countIgnored, isStrongSource } from './source-policy.ts';
+import { localDateFromMs, parseTs, toIso } from './time.ts';
 import {
   emptyMeta,
   normalizeMeal,
@@ -120,6 +121,14 @@ class SampleSeries {
   }
 }
 
+const HK_ACTIVE_ENERGY = 'HKQuantityTypeIdentifierActiveEnergyBurned';
+
+/** Share of a workout the watch must have recorded energy for to trust its total. */
+export const MIN_WATCH_COVERAGE = 0.5;
+
+/** Short name of a HealthKit type for reports: "HKQuantityTypeIdentifierBodyMass" → "BodyMass". */
+const shortType = (type: string) => type.replace(/^HK(Quantity|Category|Correlation)TypeIdentifier/, '');
+
 const r = (v: number | null | undefined, d = 1) =>
   v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d;
 
@@ -135,6 +144,8 @@ export class AppleHealthParser {
   private readonly meta = emptyMeta();
   private readonly sources = new Set<string>();
   private readonly heartRate = new SampleSeries();
+  /** Strong's own active-energy estimates: dropped, but Apple's Move ring may include them. */
+  private readonly strongEnergy: { date: string; startMs: number; endMs: number; kcal: number }[] = [];
   private lastHeight: { ms: number; cm: number } | null = null;
   private firstDate = '9999-12-31';
   private lastDate = '0000-01-01';
@@ -197,7 +208,8 @@ export class AppleHealthParser {
         return;
       case 'Correlation':
         if (depth === 2 && a.type === 'HKCorrelationTypeIdentifierFood') {
-          this.correlation = { a, meta: {}, recordMeta: {}, nutrients: {} };
+          if (acceptsFood(a.sourceName || '')) this.correlation = { a, meta: {}, recordMeta: {}, nutrients: {} };
+          else countIgnored(this.meta.ignored, a.sourceName || '', 'Food');
         }
         return;
       case 'ActivitySummary':
@@ -247,6 +259,15 @@ export class AppleHealthParser {
     const source = a.sourceName || 'Unknown';
     this.sources.add(source);
     const type = a.type;
+    if (!acceptsHkRecord(source, type)) {
+      countIgnored(this.meta.ignored, source, shortType(type));
+      if (type === HK_ACTIVE_ENERGY) {
+        const end = parseTs(a.endDate) ?? start;
+        const kcal = convertUnit(Number(a.value), a.unit, 'kcal');
+        if (Number.isFinite(kcal)) this.strongEnergy.push({ date: start.date, startMs: start.ms, endMs: end.ms, kcal });
+      }
+      return;
+    }
     const def = METRIC_BY_HK.get(type);
     if (def) {
       let v = Number(a.value);
@@ -358,13 +379,16 @@ export class AppleHealthParser {
     this.trackDate(start.date);
     const source = a.sourceName || 'Unknown';
     this.sources.add(source);
-    const isStrong = /^strong\b/i.test(source);
+    // Strong only knows exercises and sets: its energy figure is an estimate we do not take.
+    // Calories and heart rate for its sessions are measured by the watch (see finish()).
+    const isStrong = isStrongSource(source);
     const activity = normalizeActivityType(a.workoutActivityType);
     const stat = (type: string) => w.stats.get(type) ?? w.activityStats.get(type);
 
-    const energyStat = stat('HKQuantityTypeIdentifierActiveEnergyBurned');
-    const energy =
-      energyStat?.sum !== undefined
+    const energyStat = stat(HK_ACTIVE_ENERGY);
+    const energy = isStrong
+      ? null
+      : energyStat?.sum !== undefined
         ? convertUnit(energyStat.sum, energyStat.unit, 'kcal')
         : num(a.totalEnergyBurned) !== undefined
           ? convertUnit(num(a.totalEnergyBurned)!, a.totalEnergyBurnedUnit, 'kcal')
@@ -417,10 +441,20 @@ export class AppleHealthParser {
 
   finish(): NormalizedBatch {
     this.sax.close();
+    // Apple's Move ring counts Strong's estimates where no Apple device measured anything at the
+    // same time. Take that part out so active energy stays device-measured.
+    const strongExtra = new Map<string, number>();
+    for (const e of this.strongEnergy) {
+      const len = e.endMs - e.startMs;
+      if (len <= 0) continue;
+      const free = len - coveredLength(this.agg.coverage('active_energy', e.date), e.startMs, e.endMs);
+      if (free > 0) strongExtra.set(e.date, (strongExtra.get(e.date) ?? 0) + (e.kcal * free) / len);
+    }
     // Official Activity ring totals are already de-duplicated by Apple — prefer them.
     for (const ring of this.rings) {
       if (ring.move_kcal && ring.move_kcal > 0) {
-        this.agg.override({ date: ring.date, metric: 'active_energy', value: ring.move_kcal, source: 'Activity' });
+        const value = r(Math.max(0, ring.move_kcal - (strongExtra.get(ring.date) ?? 0)), 1)!;
+        this.agg.override({ date: ring.date, metric: 'active_energy', value, source: 'Activity' });
       }
       if (ring.exercise_min && ring.exercise_min > 0) {
         this.agg.override({ date: ring.date, metric: 'exercise_min', value: ring.exercise_min, source: 'Activity' });
@@ -434,16 +468,32 @@ export class AppleHealthParser {
       daily.push({ date, metric: 'stand_hours', value, source: ringStand.has(date) ? 'Activity' : 'Apple Watch' });
     }
     const sleep = buildSleepNights(this.sleepSegs);
-    // Apps like Strong do not store heart rate — derive it from watch samples during the workout.
+    // Apps like Strong do not measure heart rate or energy — take what the watch recorded during
+    // the session.
     this.heartRate.sort();
     for (const w of this.workouts) {
-      if (w.avg_hr !== null || !w.end_at) continue;
-      const hr = this.heartRate.stats(Date.parse(w.start_at), Date.parse(w.end_at));
-      if (!hr || hr.n < 5) continue;
-      w.avg_hr = r(hr.avg);
-      w.min_hr = r(hr.min);
-      w.max_hr = r(hr.max);
-      w.metadata = { ...w.metadata, hr_derived: true };
+      if (!w.end_at) continue;
+      const from = Date.parse(w.start_at);
+      const to = Date.parse(w.end_at);
+      if (w.avg_hr === null) {
+        const hr = this.heartRate.stats(from, to);
+        if (hr && hr.n >= 5) {
+          w.avg_hr = r(hr.avg);
+          w.min_hr = r(hr.min);
+          w.max_hr = r(hr.max);
+          w.metadata = { ...w.metadata, hr_derived: true };
+        }
+      }
+      if (w.active_kcal === null) {
+        const offset = w.tz_offset_min ?? 0;
+        const dates = [localDateFromMs(from, offset), localDateFromMs(to, offset)];
+        const kcal = this.agg.windowTotal('active_energy', dates, from, to);
+        // a watch worn for only part of the session would understate it — leave it unknown
+        if (kcal && kcal.coverage >= MIN_WATCH_COVERAGE && kcal.value > 0) {
+          w.active_kcal = r(kcal.value, 1);
+          w.metadata = { ...w.metadata, kcal_derived: true };
+        }
+      }
     }
     if (this.lastHeight) this.profile.height_cm = Math.round(this.lastHeight.cm);
 
