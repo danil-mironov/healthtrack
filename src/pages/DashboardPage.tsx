@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 import { addDays, dateRange } from '@shared/time.ts';
 import { PageHeader } from '../app/AppLayout.tsx';
@@ -9,13 +10,16 @@ import { DOMAIN, RING_COLORS } from '../components/charts/palette.ts';
 import { InsightCard } from '../components/domain/InsightCard.tsx';
 import { JournalCheckin } from '../components/domain/JournalCheckin.tsx';
 import { SleepStagesChart, StepsChart, WeightChart } from '../components/domain/charts.tsx';
+import { NORM_TONE } from '../components/domain/NormCard.tsx';
 import { WorkoutList } from '../components/domain/WorkoutList.tsx';
-import { Card, CardTitle, Meter, StatusBadge } from '../components/ui/primitives.tsx';
+import { Card, CardTitle, Meter, StatusBadge, ToneIcon } from '../components/ui/primitives.tsx';
 import { StatTile } from '../components/ui/StatTile.tsx';
 import { readiness, readinessHistory, readinessLabel } from '../lib/analytics/heart.ts';
+import { byPriority, evaluateNorms, isDeviation } from '../lib/analytics/norms.ts';
+import { lastDays } from '../lib/analytics/period.ts';
 import { pctChange } from '../lib/analytics/stats.ts';
 import { analyzeWeight } from '../lib/analytics/weight.ts';
-import { fmt, fmtDate, fmtDuration, fmtRelativeDay } from '../lib/format.ts';
+import { fmt, fmtDate, fmtDuration, fmtRelativeDay, plural } from '../lib/format.ts';
 
 export default function DashboardPage() {
   return (
@@ -149,6 +153,8 @@ function Dashboard({ data }: PageCtx) {
         <StatTile label="Тренировок за 7 дней" value={workouts7} delta={{ value: workouts7 - workoutsPrev, better: 'up', vs: 'к прошлой нед.' }} foot={`цель — ${data.profile.goal_workouts_per_week} в неделю`} />
       </div>
 
+      <NormsCard data={data} />
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <StepsChart data={data} from={addDays(today, -29)} to={today} title="Шаги за 30 дней" />
         <SleepStagesChart data={data} from={addDays(today, -13)} to={today} title="Сон за 2 недели" />
@@ -215,6 +221,44 @@ function ReadinessCard({ data }: { data: PageCtx['data'] }) {
         <p className="mt-3 text-xs text-muted">
           Среднее за 2 недели: {fmt(history.reduce((a, p) => a + p.value, 0) / history.length)} · HRV и пульс сравниваются с вашей нормой за 30 дней
         </p>
+      )}
+    </Card>
+  );
+}
+
+function NormsCard({ data }: { data: PageCtx['data'] }) {
+  const report = useMemo(() => evaluateNorms(data, lastDays(data.today, 30)), [data]);
+  const counted = report.results.filter((r) => !r.unreliable);
+  if (!counted.length) return null;
+  const off = counted.filter((r) => isDeviation(r.zone.tone)).sort(byPriority);
+  return (
+    <Card>
+      <CardTitle
+        sub={`За 30 дней в норме ${counted.length - off.length} из ${counted.length} ${plural(counted.length, 'показателя', 'показателей', 'показателей')}`}
+        right={
+          <Link to="/norms" className="inline-flex items-center gap-1 text-[13px] text-accent-ink hover:underline">
+            Все <ArrowRight className="size-3.5" />
+          </Link>
+        }
+      >
+        Сравнение с нормой
+      </CardTitle>
+      {off.length ? (
+        <div className="flex flex-wrap gap-2">
+          {off.map((r) => (
+            <Link
+              key={r.key}
+              to={`/norms#norm-${r.key}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[13px] transition-colors hover:bg-surface-2"
+            >
+              <ToneIcon tone={NORM_TONE[r.zone.tone]} className="size-3.5" />
+              <span className="text-ink">{r.label}</span>
+              <span className="text-muted">· {r.zone.label.toLowerCase()}</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">Все показатели, по которым есть данные, — в пределах нормы.</p>
       )}
     </Card>
   );

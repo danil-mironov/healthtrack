@@ -135,5 +135,7 @@ export function vo2maxLevel(vo2: number, age: number | null, sex: 'male' | 'fema
   const [p25, p50, p75] = VO2_NORMS[s][idx];
   const level = vo2 < p25 ? 0 : vo2 < p50 ? 1 : vo2 < p75 ? 2 : 3;
   const labels = ['Низкий', 'Ниже среднего', 'Выше среднего', 'Высокий'];
-  return { level, label: labels[level], p25, p50, p75 };
+  /** Age band of the table row, e.g. "20–29". */
+  const ages = idx === 5 ? '70+' : `${20 + idx * 10}–${29 + idx * 10}`;
+  return { level, label: labels[level], p25, p50, p75, ages };
 }

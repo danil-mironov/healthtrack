@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { addDays, dateRange } from '../supabase/functions/_shared/time.ts';
 import { readiness, vo2maxLevel } from '../src/lib/analytics/heart.ts';
 import { movementOf, muscleOf } from '../src/lib/analytics/muscles.ts';
+import { evaluateNorms, isDeviation, zoneOf } from '../src/lib/analytics/norms.ts';
+import { lastDays } from '../src/lib/analytics/period.ts';
 import { adaptiveTdee, calorieFloor, summarizeNutrition } from '../src/lib/analytics/nutrition.ts';
 import { sleepScore, summarizeSleep } from '../src/lib/analytics/sleep.ts';
 import { circularStats, ema, linearRegression, pearson, rollingMean } from '../src/lib/analytics/stats.ts';
@@ -228,6 +230,112 @@ describe('local workout merge', () => {
     expect(b).toBe(a);
     expect(c).not.toBe(a);
     expect(map.get(a)).toMatchObject({ source: 'strong', activity_type: 'strength', active_kcal: 310, avg_hr: 120, name: '2' });
+  });
+});
+
+describe('norms', () => {
+  const daily: DailyTuple[] = [];
+  for (const d of dateRange(addDays(TODAY, -119), TODAY)) {
+    const recent = d > addDays(TODAY, -30);
+    daily.push(['steps', d, 6000, null, null], ['resting_hr', d, 55, null, null], ['spo2', d, 97, null, null]);
+    daily.push(['hrv', d, recent ? 40 : 60 + (dayNum(d) % 5) * 2, null, null]);
+  }
+  for (const d of dateRange(addDays(TODAY, -13), TODAY)) {
+    daily.push(['weight', d, 80, null, null], ['body_fat', d, 23, null, null]);
+    daily.push(['calories_in', d, 2400, null, null], ['protein', d, 80, null, null], ['fiber', d, 12, null, null], ['sodium', d, 300, null, null]);
+    daily.push(['active_energy', d, 600, null, null], ['basal_energy', d, 1900, null, null]);
+  }
+  daily.push(['vo2max', addDays(TODAY, -5), 40, null, null]);
+  const workouts = [1, 4, 8, 11, 15, 18, 22, 25, 29].map((ago, i) => {
+    const d = addDays(TODAY, -ago);
+    return {
+      id: `n${i}`,
+      start_at: `${d}T15:00:00.000Z`,
+      end_at: `${d}T16:00:00.000Z`,
+      local_start: `${d} 18:00:00`,
+      tz_offset_min: 180,
+      source: 'strong' as const,
+      source_name: 'Strong',
+      external_id: null,
+      activity_type: 'strength',
+      name: 'A',
+      duration_min: 60,
+      distance_km: null,
+      active_kcal: null,
+      avg_hr: null,
+      min_hr: null,
+      max_hr: null,
+      avg_mets: null,
+      elevation_m: null,
+      indoor: true,
+      hr_zones: null,
+      metadata: {},
+    };
+  });
+  const sleep = dateRange(addDays(TODAY, -20), TODAY).map((d) => night(d, 390));
+  const data = dataset({ daily, sleep, workouts });
+  const report = evaluateNorms(data, lastDays(TODAY, 30));
+  const by = new Map(report.results.map((r) => [r.key, r]));
+
+  it('picks zones by age and sex', () => {
+    expect(report.age).toBe(30);
+    expect(by.get('resting_hr')!.zone.label).toBe('Отличный');
+    expect(by.get('spo2')!.zone.label).toBe('Норма');
+    expect(by.get('steps')!.zone.label).toBe('Ниже нормы');
+    expect(by.get('sleep_duration')!.zone.label).toBe('Ниже нормы');
+    expect(by.get('vo2max')!.zone.label).toBe('Ниже среднего');
+    expect(by.get('vo2max')!.reference).toContain('30–39');
+    expect(by.get('body_fat')!.zone.label).toBe('Выше нормы');
+    expect(by.get('strength_week')!.zone.label).toBe('Норма');
+    expect(by.get('protein_per_kg')!.zone.label).toBe('Ниже нормы для тренировок');
+    expect(by.get('fiber')!.zone.label).toBe('Очень мало');
+  });
+
+  it('compares HRV with the personal baseline', () => {
+    const hrv = by.get('hrv')!;
+    expect(hrv.zone.label).toBe('Ниже вашей нормы');
+    expect(hrv.reference).toMatch(/Ваш обычный уровень — \d+–\d+ мс/);
+  });
+
+  it('gives concrete steps only outside the norm', () => {
+    expect(by.get('resting_hr')!.tips).toEqual([]);
+    expect(by.get('steps')!.tips[0]).toMatch(/минут ходьбы/);
+    expect(by.get('body_fat')!.tips[0]).toMatch(/кг жира/);
+    expect(by.get('protein_per_kg')!.tips[0]).toMatch(/добавьте \d+ г/);
+    for (const r of report.results) {
+      expect(isDeviation(r.zone.tone) && !r.unreliable ? r.tips.length > 0 : true).toBe(true);
+      expect(`${r.display} ${r.basis} ${r.reference} ${r.tips.join(' ')}`).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  });
+
+  it('flags incomplete diary data instead of calling it normal', () => {
+    expect(by.get('sodium')!.unreliable).toBe(true);
+    expect(report.missing.map((m) => m.key)).toContain('bp_systolic');
+  });
+
+  it('treats a deviation within measurement error as borderline', () => {
+    const d = dataset({ daily: [['weight', TODAY, 80, null, null], ['body_fat', TODAY, 20.3, null, null]] });
+    const r = evaluateNorms(d, lastDays(TODAY, 30)).results.find((x) => x.key === 'body_fat')!;
+    expect(r.zone.label).toBe('На границе нормы');
+    expect(isDeviation(r.zone.tone)).toBe(false);
+    expect(r.tips.length).toBeGreaterThan(0);
+  });
+
+  it('treats zone bounds as exclusive upper limits', () => {
+    const zones = [
+      { below: 60, label: 'a', tone: 'good' as const },
+      { below: 80, label: 'b', tone: 'normal' as const },
+      { below: Infinity, label: 'c', tone: 'mild' as const },
+    ];
+    expect(zoneOf(zones, 59.9).label).toBe('a');
+    expect(zoneOf(zones, 60).label).toBe('b');
+    expect(zoneOf(zones, 500).label).toBe('c');
+  });
+
+  it('surfaces uncovered deviations as insights', () => {
+    const ids = generateInsights(data).map((i) => i.id);
+    expect(ids).toContain('norm-body_fat');
+    expect(ids).not.toContain('norm-steps');
   });
 });
 

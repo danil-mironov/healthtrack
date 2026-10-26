@@ -7,6 +7,8 @@ import { metricMeta } from '../data/dataset.ts';
 import { ringClosure, streak } from '../analytics/activity.ts';
 import { discoverCorrelations } from '../analytics/correlations.ts';
 import { baseline, readiness, vo2maxLevel } from '../analytics/heart.ts';
+import { evaluateNorms, isDeviation, type NormGroup } from '../analytics/norms.ts';
+import { lastDays } from '../analytics/period.ts';
 import { tagImpacts } from '../analytics/journal.ts';
 import { LEG_GROUPS, MAJOR_GROUPS, MUSCLE_LABELS, movementOf } from '../analytics/muscles.ts';
 import { NUTRIENT_TARGETS, adaptiveTdee, calorieFloor, caloriesForRate, isTdeeSuspicious, summarizeNutrition } from '../analytics/nutrition.ts';
@@ -72,7 +74,7 @@ const freshness: Rule = ({ data }) => {
     severity: 'info',
     title: 'Данные давно не обновлялись',
     text: `Последние данные — за ${fmtDate(data.lastDate, 'long')} (${lag} ${plural(lag, 'день', 'дня', 'дней')} назад). Рекомендации посчитаны на эту дату.`,
-    action: 'Настройте автоматическую выгрузку через Health Auto Export или загрузите свежий экспорт.',
+    action: 'Откройте приложение HealthTrack на iPhone — оно само выгрузит свежие данные из «Здоровья».',
     link: '/sources',
     priority: 30,
   });
@@ -883,6 +885,38 @@ const tagRule: Rule = (c) => {
   return out;
 };
 
+// ---------------------------------------------------------------------------
+// Reference ranges: deviations the rules above do not cover
+// ---------------------------------------------------------------------------
+
+/** Norms with a dedicated rule above. */
+const COVERED_NORMS = new Set(['hrv', 'vo2max', 'sleep_duration', 'sleep_deep', 'sleep_efficiency', 'sleep_regularity', 'steps', 'exercise_week', 'daylight', 'protein_per_kg', 'fiber', 'sugar', 'sodium']);
+
+const NORM_CATEGORY: Record<NormGroup, InsightCategory> = {
+  heart: 'recovery',
+  sleep: 'sleep',
+  activity: 'activity',
+  body: 'body',
+  nutrition: 'nutrition',
+  hearing: 'activity',
+  mobility: 'activity',
+};
+
+const normsRule: Rule = (c) =>
+  evaluateNorms(c.data, lastDays(c.ref, 30))
+    .results.filter((r) => !COVERED_NORMS.has(r.key) && !r.unreliable && isDeviation(r.zone.tone))
+    .map((r) =>
+      ins({
+        id: `norm-${r.key}`,
+        category: NORM_CATEGORY[r.group],
+        severity: r.zone.tone === 'severe' ? 'critical' : r.zone.tone === 'bad' ? 'warning' : 'info',
+        title: `${r.label}: ${r.zone.label.toLowerCase()}`,
+        text: `${r.display}${r.unit ? ` ${r.unit}` : ''} (${r.basis}). ${r.reference}.`,
+        action: r.tips[0],
+        link: `/norms#norm-${r.key}`,
+      }),
+    );
+
 const RULES: Rule[] = [
   freshness,
   readinessRule,
@@ -905,6 +939,7 @@ const RULES: Rule[] = [
   prRule,
   plateauRule,
   loadRule,
+  normsRule,
   correlationRule,
   tagRule,
 ];

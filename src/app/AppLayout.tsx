@@ -1,6 +1,7 @@
 import {
   Dumbbell,
   Footprints,
+  Gauge,
   HardDrive,
   HeartPulse,
   LayoutDashboard,
@@ -34,6 +35,7 @@ export const NAV = [
   { to: '/body', label: 'Тело', icon: Scale },
   { to: '/nutrition', label: 'Питание', icon: Utensils },
   { to: '/training', label: 'Тренировки', icon: Dumbbell },
+  { to: '/norms', label: 'Нормы', icon: Gauge },
   { to: '/insights', label: 'Инсайты', icon: Sparkles },
   { to: '/journal', label: 'Дневник', icon: NotebookPen },
   { to: '/sources', label: 'Источники', icon: Plug },

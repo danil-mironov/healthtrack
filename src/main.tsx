@@ -16,6 +16,7 @@ const BodyPage = lazy(() => import('./pages/BodyPage.tsx'));
 const NutritionPage = lazy(() => import('./pages/NutritionPage.tsx'));
 const TrainingPage = lazy(() => import('./pages/TrainingPage.tsx'));
 const ExercisePage = lazy(() => import('./pages/ExercisePage.tsx'));
+const NormsPage = lazy(() => import('./pages/NormsPage.tsx'));
 const InsightsPage = lazy(() => import('./pages/InsightsPage.tsx'));
 const JournalPage = lazy(() => import('./pages/JournalPage.tsx'));
 const SourcesPage = lazy(() => import('./pages/SourcesPage.tsx'));
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
       { path: 'nutrition', element: page(<NutritionPage />) },
       { path: 'training', element: page(<TrainingPage />) },
       { path: 'training/exercise/:name', element: page(<ExercisePage />) },
+      { path: 'norms', element: page(<NormsPage />) },
       { path: 'insights', element: page(<InsightsPage />) },
       { path: 'journal', element: page(<JournalPage />) },
       { path: 'sources', element: page(<SourcesPage />) },

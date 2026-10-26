@@ -5,6 +5,8 @@ import { addDays } from '@shared/time.ts';
 import type { HealthData } from '../data/dataset.ts';
 import { discoverCorrelations } from '../analytics/correlations.ts';
 import { readiness, vo2maxLevel } from '../analytics/heart.ts';
+import { evaluateNorms, isDeviation } from '../analytics/norms.ts';
+import { lastDays } from '../analytics/period.ts';
 import { adaptiveTdee, summarizeNutrition } from '../analytics/nutrition.ts';
 import { summarizeSleep } from '../analytics/sleep.ts';
 import { acwr, exerciseSummaries, muscleWeeklySets, personalRecords } from '../analytics/training.ts';
@@ -86,6 +88,9 @@ export function buildCoachSummary(data: HealthData, insights: Insight[]) {
         .map((e) => e.name)
         .slice(0, 5),
     },
+    outside_reference_ranges_30d: evaluateNorms(data, lastDays(today, 30))
+      .results.filter((r) => isDeviation(r.zone.tone) && !r.unreliable)
+      .map((r) => ({ metric: r.label, value: `${r.display} ${r.unit}`.trim(), status: r.zone.label, reference: r.reference })),
     rule_based_insights: insights.slice(0, 12).map((i) => ({ severity: i.severity, title: i.title, text: i.text })),
     correlations: discoverCorrelations(data, addDays(today, -179), today, 0.3, 25)
       .slice(0, 4)
