@@ -44,17 +44,20 @@ npm run dev
    npx supabase link --project-ref <project-ref>
    npx supabase db push
    ```
-3. Задеплойте Edge Functions. Настройки `verify_jwt` берутся из `supabase/config.toml`:
+   Если `db push` падает с `Connection terminated unexpectedly`, значит прямое подключение к `db.<ref>.supabase.co` режется сетью (такое бывает у некоторых провайдеров). Тогда отправляйте миграции через пулер Supavisor. Его адрес CLI сохраняет в `supabase/.temp/pooler-url`:
    ```bash
-   npx supabase functions deploy ingest
-   npx supabase functions deploy ai-coach
+   npx supabase db push --db-url "postgresql://postgres.<project-ref>:<db-password>@aws-1-<region>.pooler.supabase.com:5432/postgres"
+   ```
+3. Задеплойте Edge Functions. Настройки `verify_jwt` берутся из `supabase/config.toml`, а `--use-api` собирает функции на сервере без Docker:
+   ```bash
+   npx supabase functions deploy ingest ai-coach --use-api
    ```
 4. Для ИИ-разбора недели добавьте ключ Anthropic (необязательно):
    ```bash
    npx supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
    ```
 5. Скопируйте `.env.example` в `.env`. Укажите `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API; подойдёт и legacy anon key).
-6. В Authentication → URL Configuration пропишите Site URL и Redirect URLs вашего домена (и `http://localhost:5173` для разработки).
+6. Пропишите адреса для писем авторизации. В `supabase/config.toml` указаны `site_url` и `additional_redirect_urls` для `http://localhost:5173`. Добавьте свой домен и выполните `npx supabase config push`; остальные настройки в файле совпадают с настройками облачного проекта по умолчанию. То же можно сделать вручную: Authentication → URL Configuration.
 7. Соберите и опубликуйте фронтенд. Это статическое SPA, поэтому подойдёт Vercel (`vercel.json` уже есть), Netlify (`public/_redirects`) или любой хостинг статики:
    ```bash
    npm run build   # → dist/
