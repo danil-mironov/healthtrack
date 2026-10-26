@@ -1,0 +1,12 @@
+Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,RPE
+2026-09-01 18:05:10,"Push Day",1h 12m,"Bench Press (Barbell)",1,60.0,8.0,0,0.0,
+2026-09-01 18:05:10,"Push Day",1h 12m,"Bench Press (Barbell)",2,62.5,6.0,0,0.0,8
+2026-09-01 18:05:10,"Push Day",1h 12m,"Bench Press (Barbell)",3,62.5,5.0,0,0.0,9
+2026-09-01 18:05:10,"Push Day",1h 12m,"Triceps Pushdown (Cable - Straight Bar)",1,25.0,12.0,0,0.0,
+2026-09-01 18:05:10,"Push Day",1h 12m,"Triceps Pushdown (Cable - Straight Bar)",2,27.5,10.0,0,0.0,
+2026-09-04 09:30:00,"Pull, Legs",58m,"Lat Pulldown (Cable)",W,30.0,12.0,0,0.0,
+2026-09-04 09:30:00,"Pull, Legs",58m,"Lat Pulldown (Cable)",1,50.0,10.0,0,0.0,
+2026-09-04 09:30:00,"Pull, Legs",58m,"Lat Pulldown (Cable)",Rest Timer,0,0,0,90.0,
+2026-09-04 09:30:00,"Pull, Legs",58m,"Leg Press",1,140.0,12.0,0,0.0,
+2026-09-04 09:30:00,"Pull, Legs",58m,"Elliptical Machine",1,0,0.0,2.2,1200.0,
+2026-09-06 20:00:00,"Quick",35s,"Pull Up",1,0,8.0,0,0.0,

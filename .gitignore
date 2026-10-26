@@ -1,0 +1,35 @@
+# deps & build
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+supabase/functions/.env
+
+# personal health data — never commit
+/data/
+*.zip
+export.xml
+export_cda.xml
+*strong*.csv
+!tests/fixtures/*.csv
+public/local-data/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# local scratch tests
+tests/_scratch*
+
+# local tooling
+.claude/

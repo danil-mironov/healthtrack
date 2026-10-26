@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE HealthData [
+<!-- HealthKit Export Version: 17 -->
+<!ELEMENT HealthData (ExportDate,Me,(Record|Correlation|Workout|ActivitySummary)*)>
+<!ATTLIST HealthData
+  locale CDATA #REQUIRED
+>
+]>
+<HealthData locale="ru_RU">
+ <ExportDate value="2026-09-07 10:00:00 +0300"/>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1990-05-17" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexFemale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet" HKCharacteristicTypeIdentifierCardioFitnessMedicationsUse="None"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test iPhone" unit="count" creationDate="2026-09-01 10:10:00 +0300" startDate="2026-09-01 10:00:00 +0300" endDate="2026-09-01 10:10:00 +0300" value="1000"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test iPhone" unit="count" creationDate="2026-09-01 12:10:00 +0300" startDate="2026-09-01 12:00:00 +0300" endDate="2026-09-01 12:10:00 +0300" value="500"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test’s Apple Watch" unit="count" creationDate="2026-09-01 10:10:00 +0300" startDate="2026-09-01 10:00:00 +0300" endDate="2026-09-01 10:05:00 +0300" value="600"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test’s Apple Watch" unit="count" creationDate="2026-09-01 10:10:00 +0300" startDate="2026-09-01 10:05:00 +0300" endDate="2026-09-01 10:10:00 +0300" value="550"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="OKOK·International Version" unit="kg" creationDate="2026-09-01 08:01:00 +0300" startDate="2026-09-01 08:01:00 +0300" endDate="2026-09-01 08:01:00 +0300" value="70.4"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="OKOK·International Version" unit="kg" creationDate="2026-09-01 21:00:00 +0300" startDate="2026-09-01 21:00:00 +0300" endDate="2026-09-01 21:00:00 +0300" value="71.2"/>
+ <Record type="HKQuantityTypeIdentifierBodyFatPercentage" sourceName="OKOK·International Version" unit="%" creationDate="2026-09-01 08:01:00 +0300" startDate="2026-09-01 08:01:00 +0300" endDate="2026-09-01 08:01:00 +0300" value="0.245"/>
+ <Record type="HKQuantityTypeIdentifierHeight" sourceName="Health" unit="cm" creationDate="2026-01-01 08:01:00 +0300" startDate="2026-01-01 08:01:00 +0300" endDate="2026-01-01 08:01:00 +0300" value="168"/>
+ <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Test’s Apple Watch" unit="kJ" creationDate="2026-09-01 18:10:00 +0300" startDate="2026-09-01 18:05:00 +0300" endDate="2026-09-01 18:10:00 +0300" value="418.4"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:10:00 +0300" startDate="2026-09-01 18:10:00 +0300" endDate="2026-09-01 18:10:00 +0300" value="110"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:20:00 +0300" startDate="2026-09-01 18:20:00 +0300" endDate="2026-09-01 18:20:00 +0300" value="130"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:30:00 +0300" startDate="2026-09-01 18:30:00 +0300" endDate="2026-09-01 18:30:00 +0300" value="120"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:40:00 +0300" startDate="2026-09-01 18:40:00 +0300" endDate="2026-09-01 18:40:00 +0300" value="140"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:50:00 +0300" startDate="2026-09-01 18:50:00 +0300" endDate="2026-09-01 18:50:00 +0300" value="100"/>
+ <Record type="HKQuantityTypeIdentifierRestingHeartRate" sourceName="Test’s Apple Watch" unit="count/min" creationDate="2026-09-01 18:50:00 +0300" startDate="2026-09-01 00:10:00 +0300" endDate="2026-09-01 18:50:00 +0300" value="58"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test’s Apple Watch" creationDate="2026-09-02 07:00:00 +0300" startDate="2026-09-01 23:30:00 +0300" endDate="2026-09-02 01:00:00 +0300" value="HKCategoryValueSleepAnalysisAsleepCore">
+  <MetadataEntry key="HKTimeZone" value="Europe/Moscow"/>
+ </Record>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test’s Apple Watch" creationDate="2026-09-02 07:00:00 +0300" startDate="2026-09-02 01:00:00 +0300" endDate="2026-09-02 02:00:00 +0300" value="HKCategoryValueSleepAnalysisAsleepDeep"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test’s Apple Watch" creationDate="2026-09-02 07:00:00 +0300" startDate="2026-09-02 02:00:00 +0300" endDate="2026-09-02 02:10:00 +0300" value="HKCategoryValueSleepAnalysisAwake"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test’s Apple Watch" creationDate="2026-09-02 07:00:00 +0300" startDate="2026-09-02 02:10:00 +0300" endDate="2026-09-02 06:40:00 +0300" value="HKCategoryValueSleepAnalysisAsleepREM"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test iPhone" creationDate="2026-09-02 07:00:00 +0300" startDate="2026-09-01 23:00:00 +0300" endDate="2026-09-02 07:00:00 +0300" value="HKCategoryValueSleepAnalysisInBed"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Test’s Apple Watch" creationDate="2026-09-02 16:00:00 +0300" startDate="2026-09-02 14:00:00 +0300" endDate="2026-09-02 14:30:00 +0300" value="HKCategoryValueSleepAnalysisAsleepCore"/>
+ <Record type="HKCategoryTypeIdentifierAppleStandHour" sourceName="Test’s Apple Watch" creationDate="2026-09-01 10:59:00 +0300" startDate="2026-09-01 10:00:00 +0300" endDate="2026-09-01 11:00:00 +0300" value="HKCategoryValueAppleStandHourStood"/>
+ <Record type="HKCategoryTypeIdentifierAppleStandHour" sourceName="Test’s Apple Watch" creationDate="2026-09-01 11:59:00 +0300" startDate="2026-09-01 11:00:00 +0300" endDate="2026-09-01 12:00:00 +0300" value="HKCategoryValueAppleStandHourIdle"/>
+ <Correlation type="HKCorrelationTypeIdentifierFood" sourceName="fatsecret" sourceVersion="10" creationDate="2026-09-01 21:54:52 +0300" startDate="2026-09-01 08:00:00 +0300" endDate="2026-09-01 08:00:00 +0300">
+  <MetadataEntry key="HKExternalUUID" value="999001"/>
+  <Record type="HKQuantityTypeIdentifierDietaryEnergyConsumed" sourceName="fatsecret" unit="Cal" creationDate="2026-09-01 21:54:52 +0300" startDate="2026-09-01 08:00:00 +0300" endDate="2026-09-01 08:00:00 +0300" value="350">
+   <MetadataEntry key="Еда" value="Завтрак"/>
+   <MetadataEntry key="HKFoodType" value="Овсянка с бананом"/>
+  </Record>
+  <Record type="HKQuantityTypeIdentifierDietaryProtein" sourceName="fatsecret" unit="g" creationDate="2026-09-01 21:54:52 +0300" startDate="2026-09-01 08:00:00 +0300" endDate="2026-09-01 08:00:00 +0300" value="12">
+   <MetadataEntry key="Еда" value="Завтрак"/>
+   <MetadataEntry key="HKFoodType" value="Овсянка с бананом"/>
+  </Record>
+ </Correlation>
+ <Record type="HKQuantityTypeIdentifierDietaryEnergyConsumed" sourceName="fatsecret" unit="Cal" creationDate="2026-09-01 21:54:52 +0300" startDate="2026-09-01 08:00:00 +0300" endDate="2026-09-01 08:00:00 +0300" value="350"/>
+ <Record type="HKQuantityTypeIdentifierDietaryProtein" sourceName="fatsecret" unit="g" creationDate="2026-09-01 21:54:52 +0300" startDate="2026-09-01 08:00:00 +0300" endDate="2026-09-01 08:00:00 +0300" value="12"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="72.5" durationUnit="min" sourceName="Strong" sourceVersion="8354" device="&lt;&lt;HKDevice: 0x1&gt;, name:iPhone&gt;" creationDate="2026-09-01 19:20:00 +0300" startDate="2026-09-01 18:05:10 +0300" endDate="2026-09-01 19:17:40 +0300">
+  <MetadataEntry key="HKIndoorWorkout" value="1"/>
+  <MetadataEntry key="HKWorkoutBrandName" value="Push Day"/>
+  <MetadataEntry key="HKMetadataKeySyncIdentifier" value="abc-123"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="2026-09-01 18:05:10 +0300" endDate="2026-09-01 19:17:40 +0300" sum="250" unit="Cal"/>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" sourceName="Test’s Apple Watch" creationDate="2026-09-03 07:31:00 +0300" startDate="2026-09-03 07:00:00 +0300" endDate="2026-09-03 07:30:00 +0300">
+  <MetadataEntry key="HKIndoorWorkout" value="0"/>
+  <MetadataEntry key="HKAverageMETs" value="9.5 kcal/hr·kg"/>
+  <MetadataEntry key="HKElevationAscended" value="4500 cm"/>
+  <MetadataEntry key="HKWeatherTemperature" value="68 degF"/>
+  <WorkoutActivity uuid="X" startDate="2026-09-03 07:00:00 +0300" endDate="2026-09-03 07:30:00 +0300" duration="30" durationUnit="min">
+   <WorkoutStatistics type="HKQuantityTypeIdentifierHeartRate" startDate="2026-09-03 07:00:00 +0300" endDate="2026-09-03 07:30:00 +0300" average="150" minimum="95" maximum="172" unit="count/min"/>
+  </WorkoutActivity>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceWalkingRunning" startDate="2026-09-03 07:00:00 +0300" endDate="2026-09-03 07:30:00 +0300" sum="3.1" unit="mi"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="2026-09-03 07:00:00 +0300" endDate="2026-09-03 07:30:00 +0300" sum="320" unit="Cal"/>
+  <WorkoutZoneGroup type="HKQuantityTypeIdentifierHeartRate" source="system" unit="count/min">
+   <WorkoutZone maximum="137" duration="5" durationUnit="min"/>
+   <WorkoutZone minimum="137" maximum="151" duration="10" durationUnit="min"/>
+   <WorkoutZone minimum="151" duration="15" durationUnit="min"/>
+  </WorkoutZoneGroup>
+ </Workout>
+ <ActivitySummary dateComponents="2026-09-01" activeEnergyBurned="512.5" activeEnergyBurnedGoal="500" activeEnergyBurnedUnit="Cal" appleMoveTime="0" appleMoveTimeGoal="0" appleExerciseTime="45" appleExerciseTimeGoal="30" appleStandHours="9" appleStandHoursGoal="12"/>
+</HealthData>
